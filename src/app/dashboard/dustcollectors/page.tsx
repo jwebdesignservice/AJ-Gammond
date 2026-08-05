@@ -314,52 +314,6 @@ export default function DustCollectorsChecklistPage() {
           icon={Wrench}
         />
 
-        {/* Additional info */}
-        <div className="card space-y-5">
-          <div>
-            <h3 className="font-bold text-gray-900 mb-1 flex items-center gap-2"><MessageSquare className="w-5 h-5 text-[#1B4332] flex-shrink-0" />Additional Information</h3>
-            <p className="text-gray-500 text-sm">Note any faults or issues found during checks</p>
-          </div>
-
-          <div>
-            <label htmlFor="comment" className="block text-sm font-semibold text-gray-700 mb-1.5">
-              Comment / Fault Description
-              <span className="font-normal text-gray-400 ml-1">(optional)</span>
-            </label>
-            <textarea
-              id="comment"
-              value={comment}
-              onChange={(e) => setComment(e.target.value)}
-              className="input min-h-[100px] resize-y"
-              placeholder="e.g. Hydraulic oil level was low — topped up."
-            />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label htmlFor="name" className="block text-sm font-semibold text-gray-700 mb-1.5">
-                Full Name <span className="text-red-500">*</span>
-              </label>
-              <input
-                id="name"
-                type="text"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                className="input"
-                placeholder="Your full name"
-                required
-              />
-            </div>
-
-            <SignaturePad
-              value={signature}
-              onChange={setSignature}
-              label="Signature *"
-              required
-            />
-          </div>
-        </div>
-
         {/* Attachments */}
         <div className="card">
           <div className="mb-4">
@@ -420,6 +374,52 @@ export default function DustCollectorsChecklistPage() {
               ))}
             </div>
           )}
+        </div>
+
+        {/* Additional info */}
+        <div className="card space-y-5">
+          <div>
+            <h3 className="font-bold text-gray-900 mb-1 flex items-center gap-2"><MessageSquare className="w-5 h-5 text-[#1B4332] flex-shrink-0" />Additional Information</h3>
+            <p className="text-gray-500 text-sm">Note any faults or issues found during checks</p>
+          </div>
+
+          <div>
+            <label htmlFor="comment" className="block text-sm font-semibold text-gray-700 mb-1.5">
+              Comment / Fault Description
+              <span className="font-normal text-gray-400 ml-1">(optional)</span>
+            </label>
+            <textarea
+              id="comment"
+              value={comment}
+              onChange={(e) => setComment(e.target.value)}
+              className="input min-h-[100px] resize-y"
+              placeholder="e.g. Hydraulic oil level was low — topped up."
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label htmlFor="name" className="block text-sm font-semibold text-gray-700 mb-1.5">
+                Full Name <span className="text-red-500">*</span>
+              </label>
+              <input
+                id="name"
+                type="text"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                className="input"
+                placeholder="Your full name"
+                required
+              />
+            </div>
+
+            <SignaturePad
+              value={signature}
+              onChange={setSignature}
+              label="Signature *"
+              required
+            />
+          </div>
         </div>
 
         {/* Submit */}
