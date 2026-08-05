@@ -1,7 +1,7 @@
 'use client'
 
 import { CheckItem, CheckValue, DayOfWeek } from '@/lib/types'
-import { Check, X, Minus } from 'lucide-react'
+import { Check, X, Minus, type LucideIcon } from 'lucide-react'
 
 interface ChecklistGridProps {
   title: string
@@ -9,6 +9,7 @@ interface ChecklistGridProps {
   onUpdate?: (itemId: string, value: CheckValue) => void
   readOnly?: boolean
   showValidation?: boolean
+  icon?: LucideIcon
 }
 
 // Cycle: empty → yes → no → N/A → empty
@@ -28,13 +29,16 @@ function legacyValue(values: Record<DayOfWeek, CheckValue>): CheckValue {
   return null
 }
 
-export default function ChecklistGrid({ title, items, onUpdate, readOnly = false, showValidation = false }: ChecklistGridProps) {
+export default function ChecklistGrid({ title, items, onUpdate, readOnly = false, showValidation = false, icon: Icon }: ChecklistGridProps) {
   const unansweredCount = showValidation ? items.filter(i => i.value === null || i.value === undefined).length : 0
 
   return (
     <div className={`card ${showValidation && unansweredCount > 0 ? 'border-red-200' : ''}`}>
       <div className="flex items-center justify-between mb-4">
-        <h3 className="font-semibold text-lg text-gray-900">{title}</h3>
+        <h3 className="font-semibold text-lg text-gray-900 flex items-center gap-2">
+          {Icon && <Icon className="w-5 h-5 text-[#1B4332] flex-shrink-0" />}
+          {title}
+        </h3>
         {showValidation && unansweredCount > 0 && (
           <span className="text-xs font-semibold text-red-500">{unansweredCount} unanswered</span>
         )}

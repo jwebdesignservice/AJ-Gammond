@@ -4,7 +4,7 @@ import { useState, useEffect, useRef, use } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { SiteRecord, SiteRecordRow } from '@/lib/types'
 import { calcCubicMeters } from '@/lib/form-data'
-import { Loader2, Plus, Trash2, Info, ArrowLeft, Save, Upload, X, Camera } from 'lucide-react'
+import { Loader2, Plus, Trash2, Info, ArrowLeft, Save, Upload, X, Camera, ClipboardList, Table, Package, MessageSquare, Image as ImageIcon, PenLine } from 'lucide-react'
 import Link from 'next/link'
 import SignaturePad from '@/components/SignaturePad'
 
@@ -294,7 +294,7 @@ export default function EditSiteRecordPage({ params }: { params: Promise<{ id: s
 
         {/* ── Job Details ── */}
         <div className="card space-y-4">
-          <h3 className="font-bold text-gray-900">Job Details</h3>
+          <h3 className="font-bold text-gray-900 flex items-center gap-2"><ClipboardList className="w-5 h-5 text-[#1B4332] flex-shrink-0" />Job Details</h3>
 
           <div>
             <FieldLabel required>Customer</FieldLabel>
@@ -366,7 +366,7 @@ export default function EditSiteRecordPage({ params }: { params: Promise<{ id: s
         <div className="card">
           <div className="flex items-center justify-between mb-4">
             <div>
-              <h3 className="font-bold text-gray-900">Work Entries</h3>
+              <h3 className="font-bold text-gray-900 flex items-center gap-2"><Table className="w-5 h-5 text-[#1B4332] flex-shrink-0" />Work Entries</h3>
               <p className="text-gray-500 text-xs mt-0.5">One entry per section of work</p>
             </div>
             <button
@@ -530,7 +530,7 @@ export default function EditSiteRecordPage({ params }: { params: Promise<{ id: s
         {/* ── Materials ── */}
         <div className="card">
           <div className="mb-3">
-            <h3 className="font-bold text-gray-900">Materials</h3>
+            <h3 className="font-bold text-gray-900 flex items-center gap-2"><Package className="w-5 h-5 text-[#1B4332] flex-shrink-0" />Materials</h3>
             <p className="text-gray-500 text-xs mt-0.5">Tick all materials encountered on this job</p>
           </div>
           <div className="grid grid-cols-2 gap-2">
@@ -570,7 +570,7 @@ export default function EditSiteRecordPage({ params }: { params: Promise<{ id: s
         {/* ── Additional Information ── */}
         <div className="card space-y-4">
           <div>
-            <h3 className="font-bold text-gray-900">Additional Information</h3>
+            <h3 className="font-bold text-gray-900 flex items-center gap-2"><MessageSquare className="w-5 h-5 text-[#1B4332] flex-shrink-0" />Additional Information</h3>
             <p className="text-gray-500 text-sm mt-0.5">Standing time or any on site issues</p>
           </div>
           <div>
@@ -587,7 +587,7 @@ export default function EditSiteRecordPage({ params }: { params: Promise<{ id: s
         {/* ── Photo / Video Attachments ── */}
         <div className="card">
           <div className="mb-4">
-            <h3 className="font-bold text-gray-900 mb-1">Photo / Video Attachments</h3>
+            <h3 className="font-bold text-gray-900 mb-1 flex items-center gap-2"><ImageIcon className="w-5 h-5 text-[#1B4332] flex-shrink-0" />Photo / Video Attachments</h3>
             <p className="text-gray-500 text-sm">Upload photos of the works or any on-site issues</p>
           </div>
 
@@ -672,7 +672,7 @@ export default function EditSiteRecordPage({ params }: { params: Promise<{ id: s
         {/* ── Sign-Off ── */}
         <div className="card space-y-4">
           <div>
-            <h3 className="font-bold text-gray-900">Sign-Off</h3>
+            <h3 className="font-bold text-gray-900 flex items-center gap-2"><PenLine className="w-5 h-5 text-[#1B4332] flex-shrink-0" />Sign-Off</h3>
             <p className="text-gray-500 text-sm mt-0.5">Confirm the information above is correct</p>
           </div>
 

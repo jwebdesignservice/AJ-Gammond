@@ -6,7 +6,7 @@ import { siteInductionItems, machineCheckItems } from '@/lib/form-data'
 import { CheckItem, CheckValue, FormData, MachineType, MachineCode, Submission } from '@/lib/types'
 import ChecklistGrid from '@/components/ChecklistGrid'
 import SignaturePad from '@/components/SignaturePad'
-import { Loader2, Upload, X, Camera, Info, ArrowLeft } from 'lucide-react'
+import { Loader2, Upload, X, Camera, Info, ArrowLeft, ClipboardList, ShieldCheck, Wrench, MessageSquare, Image as ImageIcon } from 'lucide-react'
 import Link from 'next/link'
 
 export default function EditSubmissionPage({ params }: { params: Promise<{ id: string }> }) {
@@ -267,7 +267,7 @@ export default function EditSubmissionPage({ params }: { params: Promise<{ id: s
         {/* Job Details */}
         <div className="card space-y-5">
           <div>
-            <h3 className="font-bold text-gray-900 mb-1">Job Details</h3>
+            <h3 className="font-bold text-gray-900 mb-1 flex items-center gap-2"><ClipboardList className="w-5 h-5 text-[#1B4332] flex-shrink-0" />Job Details</h3>
             <p className="text-gray-500 text-sm">Fill in site and machine information before starting</p>
           </div>
 
@@ -360,6 +360,7 @@ export default function EditSubmissionPage({ params }: { params: Promise<{ id: s
           items={siteItems}
           onUpdate={updateSiteItem}
           showValidation={showValidation}
+          icon={ShieldCheck}
         />
 
         <ChecklistGrid
@@ -367,12 +368,13 @@ export default function EditSubmissionPage({ params }: { params: Promise<{ id: s
           items={machineItems}
           onUpdate={updateMachineItem}
           showValidation={showValidation}
+          icon={Wrench}
         />
 
         {/* Additional info */}
         <div className="card space-y-5">
           <div>
-            <h3 className="font-bold text-gray-900 mb-1">Additional Information</h3>
+            <h3 className="font-bold text-gray-900 mb-1 flex items-center gap-2"><MessageSquare className="w-5 h-5 text-[#1B4332] flex-shrink-0" />Additional Information</h3>
             <p className="text-gray-500 text-sm">Note any faults or issues found during checks</p>
           </div>
 
@@ -418,7 +420,7 @@ export default function EditSubmissionPage({ params }: { params: Promise<{ id: s
         {/* Attachments */}
         <div className="card">
           <div className="mb-4">
-            <h3 className="font-bold text-gray-900 mb-1">Photo / Video Attachments</h3>
+            <h3 className="font-bold text-gray-900 mb-1 flex items-center gap-2"><ImageIcon className="w-5 h-5 text-[#1B4332] flex-shrink-0" />Photo / Video Attachments</h3>
             <p className="text-gray-500 text-sm">Upload photos of any faults or damage found</p>
           </div>
 
