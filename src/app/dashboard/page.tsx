@@ -1,6 +1,6 @@
 import { createClient } from '@/lib/supabase/server'
 import Link from 'next/link'
-import { Plus, FileText, ChevronRight, ClipboardCheck, ClipboardList } from 'lucide-react'
+import { Plus, FileText, ChevronRight, ClipboardCheck, ClipboardList, Wind } from 'lucide-react'
 import StatusBadge from '@/components/StatusBadge'
 import DateFilter from '@/components/DateFilter'
 import { Submission, SiteRecord } from '@/lib/types'
@@ -110,49 +110,28 @@ export default async function DashboardPage({
         </p>
       </div>
 
-      {/* Action Cards */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <Link
-          href="/dashboard/new"
-          className="flex items-center gap-4 bg-[#1B4332] text-white rounded-[3px] p-5 shadow-md hover:bg-[#2D6A4F] transition-colors"
-        >
-          <div className="w-12 h-12 bg-white/20 rounded-[3px] flex items-center justify-center flex-shrink-0">
-            <ClipboardCheck className="w-6 h-6" />
-          </div>
-          <div className="flex-1 min-w-0">
-            <p className="font-bold text-base">Daily Checklist Trenchers</p>
-            <p className="text-green-200 text-sm">Safety &amp; machine checks</p>
-          </div>
-          <Plus className="w-5 h-5 flex-shrink-0" />
-        </Link>
-
-        <Link
-          href="/dashboard/dustcollectors"
-          className="flex items-center gap-4 bg-[#1B4332] text-white rounded-[3px] p-5 shadow-md hover:bg-[#2D6A4F] transition-colors"
-        >
-          <div className="w-12 h-12 bg-white/20 rounded-[3px] flex items-center justify-center flex-shrink-0">
-            <ClipboardCheck className="w-6 h-6" />
-          </div>
-          <div className="flex-1 min-w-0">
-            <p className="font-bold text-base">Daily Checklist Dust Collectors</p>
-            <p className="text-green-200 text-sm">Safety &amp; machine checks</p>
-          </div>
-          <Plus className="w-5 h-5 flex-shrink-0" />
-        </Link>
-
-        <Link
-          href="/dashboard/site-record"
-          className="flex items-center gap-4 bg-[#1B4332] text-white rounded-[3px] p-5 shadow-md hover:bg-[#2D6A4F] transition-colors"
-        >
-          <div className="w-12 h-12 bg-white/20 rounded-[3px] flex items-center justify-center flex-shrink-0">
-            <ClipboardList className="w-6 h-6" />
-          </div>
-          <div className="flex-1 min-w-0">
-            <p className="font-bold text-base">Site Record Sheet</p>
-            <p className="text-green-200 text-sm">Work records &amp; measurements</p>
-          </div>
-          <Plus className="w-5 h-5 flex-shrink-0" />
-        </Link>
+      {/* Action Cards — even 3-up row on desktop, stacked on mobile */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        {[
+          { href: '/dashboard/new',            icon: ClipboardCheck, title: 'Daily Checklist Trenchers',       hint: 'Safety & machine checks' },
+          { href: '/dashboard/dustcollectors', icon: Wind,           title: 'Daily Checklist Dust Collectors', hint: 'Safety & machine checks' },
+          { href: '/dashboard/site-record',    icon: ClipboardList,  title: 'Site Record Sheet',               hint: 'Work records & measurements' },
+        ].map(({ href, icon: Icon, title, hint }) => (
+          <Link
+            key={href}
+            href={href}
+            className="group flex items-center gap-3 bg-white border border-gray-200 rounded-[3px] p-4 hover:border-[#1B4332] hover:shadow-md transition-all"
+          >
+            <div className="w-10 h-10 bg-[#1B4332] rounded-[3px] flex items-center justify-center flex-shrink-0">
+              <Icon className="w-5 h-5 text-white" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="font-semibold text-gray-900 text-sm leading-snug">{title}</p>
+              <p className="text-gray-500 text-xs mt-0.5">{hint}</p>
+            </div>
+            <Plus className="w-4 h-4 text-gray-300 group-hover:text-[#1B4332] transition-colors flex-shrink-0" />
+          </Link>
+        ))}
       </div>
 
       {/* Filters */}
