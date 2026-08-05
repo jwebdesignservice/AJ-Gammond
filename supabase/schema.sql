@@ -50,6 +50,8 @@ CREATE TABLE IF NOT EXISTS public.site_records (
   site_address          TEXT NOT NULL,
   machine_code          TEXT NOT NULL,
   dust_collector        TEXT,
+  comment               TEXT,
+  media_urls            TEXT[] DEFAULT '{}',
   rows                  JSONB NOT NULL DEFAULT '[]',
   materials             TEXT[] DEFAULT '{}',
   works_agreed_by       TEXT NOT NULL,
@@ -70,6 +72,8 @@ ALTER TABLE public.site_records ADD COLUMN IF NOT EXISTS onsite_signed_at TIMEST
 ALTER TABLE public.site_records ADD COLUMN IF NOT EXISTS signed_in_presence_of_signature TEXT;
 ALTER TABLE public.site_records ADD COLUMN IF NOT EXISTS ajg_rep_name TEXT;
 ALTER TABLE public.site_records ADD COLUMN IF NOT EXISTS dust_collector TEXT;
+ALTER TABLE public.site_records ADD COLUMN IF NOT EXISTS comment TEXT;
+ALTER TABLE public.site_records ADD COLUMN IF NOT EXISTS media_urls TEXT[] DEFAULT '{}';
 
 -- Allow the 'draft' status on existing installs (save-as-draft / submit-later).
 -- The inline CHECK above only applies to brand-new tables, so refresh the

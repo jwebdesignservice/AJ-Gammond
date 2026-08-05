@@ -3,7 +3,7 @@ export const dynamic = 'force-dynamic'
 import { createClient } from '@/lib/supabase/server'
 import { notFound, redirect } from 'next/navigation'
 import Link from 'next/link'
-import { ArrowLeft, AlertCircle, MessageSquare } from 'lucide-react'
+import { ArrowLeft, AlertCircle, MessageSquare, Image as ImageIcon } from 'lucide-react'
 import StatusBadge from '@/components/StatusBadge'
 import { SiteRecord, SiteRecordRow, SubmissionNote } from '@/lib/types'
 import { calcCubicMeters } from '@/lib/form-data'
@@ -212,6 +212,43 @@ export default async function SiteRecordDetailPage({ params }: { params: Promise
                   <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
                 </svg>
               </span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Additional Information */}
+      {siteRecord.comment && (
+        <div className="card">
+          <h3 className="font-bold text-gray-900 mb-3">Additional Information</h3>
+          <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">Standing time / on-site issues</p>
+          <p className="text-gray-700 bg-gray-50 rounded-[3px] p-3 text-sm leading-relaxed whitespace-pre-wrap">{siteRecord.comment}</p>
+        </div>
+      )}
+
+      {/* Attachments */}
+      {siteRecord.media_urls && siteRecord.media_urls.length > 0 && (
+        <div className="card">
+          <h3 className="font-bold text-gray-900 mb-4 flex items-center gap-2">
+            <ImageIcon className="w-5 h-5 text-gray-500" />
+            Attachments ({siteRecord.media_urls.length})
+          </h3>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            {siteRecord.media_urls.map((url: string, index: number) => (
+              <a
+                key={index}
+                href={url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="block aspect-square bg-gray-100 rounded-[3px] overflow-hidden hover:opacity-90 transition-opacity"
+              >
+                {url.match(/\.(mp4|mov|webm)$/i) ? (
+                  <video src={url} className="w-full h-full object-cover" />
+                ) : (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={url} alt={`Attachment ${index + 1}`} className="w-full h-full object-cover" />
+                )}
+              </a>
             ))}
           </div>
         </div>

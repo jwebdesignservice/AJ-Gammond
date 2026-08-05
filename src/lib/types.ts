@@ -51,6 +51,10 @@ export interface SiteRecord {
   machine_code: string
   /** Optional dust collector unit (JMS 10/20/30) recorded on the site record. */
   dust_collector?: string | null
+  /** Free-text notes: standing time or any on-site issues. */
+  comment?: string | null
+  /** Photo / video evidence URLs. */
+  media_urls?: string[]
   rows: SiteRecordRow[]
   materials?: string[]
   works_agreed_by: string

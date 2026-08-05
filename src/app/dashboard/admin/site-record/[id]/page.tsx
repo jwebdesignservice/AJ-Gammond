@@ -242,10 +242,51 @@ export default async function AdminSiteRecordPage({ params }: { params: Promise<
           </div>
         </div>
 
-        {/* Section 4: Sign-off */}
+        {/* Section 4: Additional Information */}
         <div className="border border-gray-200 rounded mb-6">
           <div className="bg-[#1B4332] px-4 py-2">
-            <h3 className="text-sm font-bold text-white uppercase tracking-wide">Section 4 — Sign-off Declaration</h3>
+            <h3 className="text-sm font-bold text-white uppercase tracking-wide">Section 4 — Additional Information</h3>
+          </div>
+          <div className="px-4 py-3">
+            <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Standing time / on-site issues</p>
+            {siteRecord.comment ? (
+              <p className="text-gray-900 bg-gray-50 p-3 rounded border border-gray-200 whitespace-pre-wrap">{siteRecord.comment}</p>
+            ) : (
+              <p className="text-gray-400 italic">No additional notes</p>
+            )}
+          </div>
+        </div>
+
+        {/* Section 5: Attachments */}
+        {siteRecord.media_urls && siteRecord.media_urls.length > 0 && (
+          <div className="border border-gray-200 rounded mb-6">
+            <div className="bg-[#1B4332] px-4 py-2">
+              <h3 className="text-sm font-bold text-white uppercase tracking-wide">Section 5 — Attachments ({siteRecord.media_urls.length})</h3>
+            </div>
+            <div className="p-4 grid grid-cols-2 md:grid-cols-3 gap-4">
+              {siteRecord.media_urls.map((url: string, index: number) => (
+                <a
+                  key={index}
+                  href={url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="block aspect-square bg-gray-100 rounded overflow-hidden hover:opacity-90 transition-opacity border border-gray-200"
+                >
+                  {url.match(/\.(mp4|mov|webm)$/i) ? (
+                    <video src={url} className="w-full h-full object-cover" />
+                  ) : (
+                    <img src={url} alt={`Attachment ${index + 1}`} className="w-full h-full object-cover" />
+                  )}
+                </a>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Section 6: Sign-off */}
+        <div className="border border-gray-200 rounded mb-6">
+          <div className="bg-[#1B4332] px-4 py-2">
+            <h3 className="text-sm font-bold text-white uppercase tracking-wide">Section 6 — Sign-off Declaration</h3>
           </div>
           <div className="px-4 py-3">
             <p className="text-sm text-gray-700 mb-4">I confirm that all information recorded above is accurate and complete to the best of my knowledge.</p>

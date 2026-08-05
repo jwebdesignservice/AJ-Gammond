@@ -1,11 +1,11 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { SiteRecordRow } from '@/lib/types'
 import { calcCubicMeters } from '@/lib/form-data'
-import { Loader2, Plus, Trash2, Info, ArrowLeft, Save } from 'lucide-react'
+import { Loader2, Plus, Trash2, Info, ArrowLeft, Save, Upload, X, Camera } from 'lucide-react'
 import Link from 'next/link'
 import SignaturePad from '@/components/SignaturePad'
 
@@ -19,6 +19,7 @@ const MATERIALS = [
   { code: 'RCK',   label: 'Rock' },
   { code: 'CH',    label: 'Chalk' },
   { code: 'S',     label: 'Soil' },
+  { code: 'FPQC',  label: 'Flint Pavement Quality Concrete' },
 ]
 
 const emptyRow = (): SiteRecordRow => ({
@@ -57,9 +58,30 @@ export default function SiteRecordPage() {
   const [presenceSig,    setPresenceSig]    = useState('')
   const [ajgRepName,     setAjgRepName]     = useState('')
   const [materials,      setMaterials]      = useState<string[]>([])
+  const [comment,        setComment]        = useState('')
+  const [files,          setFiles]          = useState<File[]>([])
   const [loading,        setLoading]        = useState(false)
   const [savingDraft,    setSavingDraft]    = useState(false)
   const [error,          setError]          = useState('')
+  const fileInputRef = useRef<HTMLInputElement>(null)
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files) setFiles(prev => [...prev, ...Array.from(e.target.files!)])
+  }
+  const removeFile = (index: number) => setFiles(prev => prev.filter((_, i) => i !== index))
+
+  // Upload any attached files to storage and return their public URLs.
+  const uploadFiles = async (userId: string): Promise<string[]> => {
+    const urls: string[] = []
+    for (const file of files) {
+      const fileName = `${userId}/${Date.now()}-${file.name}`
+      const { error: uploadError } = await supabase.storage.from('submissions').upload(fileName, file)
+      if (uploadError) throw uploadError
+      const { data: { publicUrl } } = supabase.storage.from('submissions').getPublicUrl(fileName)
+      urls.push(publicUrl)
+    }
+    return urls
+  }
 
   const toggleMaterial = (code: string) =>
     setMaterials(prev =>
@@ -90,6 +112,8 @@ export default function SiteRecordPage() {
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) throw new Error('Not authenticated')
 
+      const mediaUrls = await uploadFiles(user.id)
+
       const { data: inserted, error: insertError } = await supabase
         .from('site_records')
         .insert({
@@ -100,6 +124,8 @@ export default function SiteRecordPage() {
           site_address:          siteAddress,
           machine_code:          machineCode,
           dust_collector:        dustCollector || null,
+          comment,
+          media_urls:            mediaUrls,
           rows,
           materials,
           works_agreed_by:       worksAgreedBy,
@@ -156,6 +182,8 @@ export default function SiteRecordPage() {
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) throw new Error('Not authenticated')
 
+      const mediaUrls = await uploadFiles(user.id)
+
       const { error: insertError } = await supabase
         .from('site_records')
         .insert({
@@ -166,6 +194,8 @@ export default function SiteRecordPage() {
           site_address:          siteAddress,
           machine_code:          machineCode,
           dust_collector:        dustCollector || null,
+          comment,
+          media_urls:            mediaUrls,
           rows,
           materials,
           works_agreed_by:       worksAgreedBy,
@@ -489,6 +519,85 @@ export default function SiteRecordPage() {
             <p className="text-xs text-[#1B4332] font-semibold mt-2.5">
               {materials.length} material{materials.length !== 1 ? 's' : ''} selected: {materials.join(', ')}
             </p>
+          )}
+        </div>
+
+        {/* ── Additional Information ── */}
+        <div className="card space-y-4">
+          <div>
+            <h3 className="font-bold text-gray-900">Additional Information</h3>
+            <p className="text-gray-500 text-sm mt-0.5">Standing time or any on site issues</p>
+          </div>
+          <div>
+            <FieldLabel>Comment / Description</FieldLabel>
+            <textarea
+              value={comment}
+              onChange={e => setComment(e.target.value)}
+              className="input min-h-[100px] resize-y"
+              placeholder="e.g. 2 hours standing time waiting on materials; access restricted by other trades."
+            />
+          </div>
+        </div>
+
+        {/* ── Photo / Video Attachments ── */}
+        <div className="card">
+          <div className="mb-4">
+            <h3 className="font-bold text-gray-900 mb-1">Photo / Video Attachments</h3>
+            <p className="text-gray-500 text-sm">Upload photos of the works or any on-site issues</p>
+          </div>
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            onChange={handleFileChange}
+            accept="image/*,video/*"
+            multiple
+            className="hidden"
+          />
+
+          <div className="flex flex-wrap gap-3 mb-4">
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="btn-secondary btn-sm flex items-center gap-2"
+            >
+              <Upload className="w-4 h-4" />
+              Upload from device
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (fileInputRef.current) {
+                  fileInputRef.current.capture = 'environment'
+                  fileInputRef.current.click()
+                }
+              }}
+              className="btn-secondary btn-sm flex items-center gap-2"
+            >
+              <Camera className="w-4 h-4" />
+              Take a photo
+            </button>
+          </div>
+
+          {files.length > 0 && (
+            <div className="space-y-2">
+              {files.map((file, index) => (
+                <div
+                  key={index}
+                  className="flex items-center justify-between p-3 bg-gray-50 rounded-[3px] border border-gray-100"
+                >
+                  <span className="text-sm text-gray-700 truncate">{file.name}</span>
+                  <button
+                    type="button"
+                    onClick={() => removeFile(index)}
+                    className="text-gray-400 hover:text-red-500 transition-colors ml-2 flex-shrink-0"
+                    aria-label="Remove file"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              ))}
+            </div>
           )}
         </div>
 
