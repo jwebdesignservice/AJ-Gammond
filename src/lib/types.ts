@@ -105,4 +105,55 @@ export interface UserProfile {
   name: string | null
   role: 'user' | 'admin'
   created_at: string
+  /** Working days of holiday per calendar year. */
+  holiday_allowance?: number
+}
+
+export type HolidayStatus = 'pending' | 'approved' | 'rejected'
+
+export interface HolidayRequest {
+  id: string
+  user_id: string
+  /** 'YYYY-MM-DD' — always read with parseISODate, never new Date(). */
+  start_date: string
+  end_date: string
+  /** Working days in the range. Derived by the database, not the client. */
+  days_count: number
+  reason: string | null
+  status: HolidayStatus
+  /** Admin's explanation, shown to the employee when rejected. */
+  admin_note: string | null
+  reviewed_by: string | null
+  reviewed_at: string | null
+  /** True when a manager booked this on the employee's behalf. */
+  created_by_admin?: boolean
+  /** Null until the employee has seen a manager-booked holiday. */
+  acknowledged_at?: string | null
+  created_at: string
+}
+
+/** A request joined with its owner, as the admin views list it. */
+export interface HolidayRequestWithUser extends HolidayRequest {
+  profiles?: { name: string | null; email: string } | null
+}
+
+/**
+ * One permanent entry in the decision history. Dates are a snapshot of the
+ * request at the moment it was decided, so resubmissions never rewrite it.
+ */
+export interface HolidayDecision {
+  id: string
+  request_id: string | null
+  user_id: string
+  admin_id: string | null
+  decision: 'approved' | 'rejected'
+  note: string | null
+  start_date: string
+  end_date: string
+  days_count: number
+  created_at: string
+  employeeName: string
+  adminName: string | null
+  /** True when this is no longer the request's current state (e.g. resubmitted). */
+  superseded: boolean
 }

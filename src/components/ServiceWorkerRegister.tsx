@@ -11,6 +11,19 @@ export default function ServiceWorkerRegister() {
     if (typeof window === 'undefined') return
     if (!('serviceWorker' in navigator)) return
 
+    // In development the cached service worker serves stale build chunks, which
+    // breaks React's streaming payload ("enqueueModel of null") after a rebuild.
+    // Tear it down rather than register it — the PWA only matters in production.
+    if (process.env.NODE_ENV === 'development') {
+      navigator.serviceWorker.getRegistrations()
+        .then((registrations) => registrations.forEach((r) => r.unregister()))
+        .catch(() => {})
+      if ('caches' in window) {
+        caches.keys().then((keys) => keys.forEach((k) => caches.delete(k))).catch(() => {})
+      }
+      return
+    }
+
     const onLoad = () => {
       navigator.serviceWorker
         .register('/sw.js', { scope: '/' })

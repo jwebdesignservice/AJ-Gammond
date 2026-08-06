@@ -1,19 +1,24 @@
 'use client'
 
 import { useRouter, useSearchParams } from 'next/navigation'
+import { CalendarDays, LayoutGrid } from 'lucide-react'
 
 const dateFilters = [
-  { label: 'All Time', value: 'all' },
-  { label: 'Today',    value: 'today' },
-  { label: 'This Week', value: 'week' },
-  { label: 'This Month', value: 'month' },
+  { label: 'All time',   value: 'all' },
+  { label: 'Today',      value: 'today' },
+  { label: 'This week',  value: 'week' },
+  { label: 'This month', value: 'month' },
 ]
 
 const typeFilters = [
-  { label: 'All',          value: 'all' },
+  { label: 'All types',    value: 'all' },
   { label: 'Checklists',   value: 'checklist' },
-  { label: 'Site Records', value: 'site_record' },
+  { label: 'Site records', value: 'site_record' },
 ]
+
+const SELECT_CLASS =
+  'w-full h-10 rounded-[3px] border border-gray-200 bg-white pl-9 pr-3 text-sm font-medium text-gray-900 ' +
+  'focus:outline-none focus:ring-2 focus:ring-[#1B4332] focus:border-transparent cursor-pointer'
 
 export default function DateFilter() {
   const router = useRouter()
@@ -32,48 +37,33 @@ export default function DateFilter() {
   }
 
   return (
-    <div className="bg-gray-50 rounded-[3px] p-3 space-y-2.5">
-      {/* Date row */}
-      <div className="flex items-center gap-2">
-        <span className="text-[10px] font-bold uppercase tracking-widest text-gray-400 w-8 flex-shrink-0">Date</span>
-        <div className="flex gap-1.5 flex-wrap">
+    <div className="flex flex-col sm:flex-row gap-3">
+      <div className="relative w-full sm:w-[190px] flex-shrink-0">
+        <CalendarDays className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
+        <select
+          value={activeDate}
+          onChange={(e) => setParam('filter', e.target.value)}
+          className={SELECT_CLASS}
+          aria-label="Filter by date"
+        >
           {dateFilters.map((f) => (
-            <button
-              key={f.value}
-              onClick={() => setParam('filter', f.value)}
-              className={`px-3 py-1 rounded-[3px] text-xs font-semibold transition-colors whitespace-nowrap ${
-                activeDate === f.value
-                  ? 'bg-[#1B4332] text-white'
-                  : 'bg-white text-gray-500 hover:text-gray-800 border border-gray-200'
-              }`}
-            >
-              {f.label}
-            </button>
+            <option key={f.value} value={f.value}>{f.label}</option>
           ))}
-        </div>
+        </select>
       </div>
 
-      {/* Divider */}
-      <div className="border-t border-gray-200 mx-1" />
-
-      {/* Type row */}
-      <div className="flex items-center gap-2">
-        <span className="text-[10px] font-bold uppercase tracking-widest text-gray-400 w-8 flex-shrink-0">Type</span>
-        <div className="flex gap-1.5 flex-wrap">
+      <div className="relative w-full sm:w-[190px] flex-shrink-0">
+        <LayoutGrid className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
+        <select
+          value={activeType}
+          onChange={(e) => setParam('type', e.target.value)}
+          className={SELECT_CLASS}
+          aria-label="Filter by type"
+        >
           {typeFilters.map((f) => (
-            <button
-              key={f.value}
-              onClick={() => setParam('type', f.value)}
-              className={`px-3 py-1 rounded-[3px] text-xs font-semibold transition-colors whitespace-nowrap ${
-                activeType === f.value
-                  ? 'bg-[#1B4332] text-white'
-                  : 'bg-white text-gray-500 hover:text-gray-800 border border-gray-200'
-              }`}
-            >
-              {f.label}
-            </button>
+            <option key={f.value} value={f.value}>{f.label}</option>
           ))}
-        </div>
+        </select>
       </div>
     </div>
   )
