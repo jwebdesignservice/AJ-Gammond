@@ -223,6 +223,132 @@ CREATE INDEX IF NOT EXISTS site_records_user_id_idx         ON public.site_recor
 CREATE INDEX IF NOT EXISTS site_records_status_idx          ON public.site_records(status);
 CREATE INDEX IF NOT EXISTS site_records_created_at_idx      ON public.site_records(created_at DESC);
 
+-- ── Holiday planner ─────────────────────────────────────────────────────────
+ALTER TABLE public.profiles
+  ADD COLUMN IF NOT EXISTS holiday_allowance INT NOT NULL DEFAULT 28;
+
+CREATE TABLE IF NOT EXISTS public.holiday_requests (
+  id          UUID DEFAULT uuid_generate_v4() PRIMARY KEY,
+  user_id     UUID REFERENCES public.profiles ON DELETE CASCADE NOT NULL,
+  start_date  DATE NOT NULL,
+  end_date    DATE NOT NULL,
+  days_count  INT  NOT NULL DEFAULT 0,
+  reason      TEXT,
+  status      TEXT NOT NULL DEFAULT 'pending'
+                CHECK (status IN ('pending', 'approved', 'rejected')),
+  admin_note  TEXT,
+  reviewed_by UUID REFERENCES public.profiles,
+  reviewed_at TIMESTAMPTZ,
+  -- Set when an admin books the holiday on the employee's behalf.
+  created_by_admin BOOLEAN NOT NULL DEFAULT false,
+  -- Null until the employee has seen it; drives the "new" badge.
+  acknowledged_at  TIMESTAMPTZ,
+  created_at  TIMESTAMPTZ DEFAULT NOW() NOT NULL,
+  CONSTRAINT holiday_requests_dates_ordered CHECK (end_date >= start_date)
+);
+ALTER TABLE public.holiday_requests ADD COLUMN IF NOT EXISTS created_by_admin BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE public.holiday_requests ADD COLUMN IF NOT EXISTS acknowledged_at  TIMESTAMPTZ;
+
+-- days_count is derived, never trusted from the client (working days, Mon-Fri).
+CREATE OR REPLACE FUNCTION public.set_holiday_days_count()
+RETURNS TRIGGER AS $$
+BEGIN
+  NEW.days_count := (
+    SELECT COUNT(*)
+    FROM generate_series(NEW.start_date, NEW.end_date, INTERVAL '1 day') AS d
+    WHERE EXTRACT(ISODOW FROM d) < 6
+  );
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS holiday_requests_set_days ON public.holiday_requests;
+CREATE TRIGGER holiday_requests_set_days
+  BEFORE INSERT OR UPDATE OF start_date, end_date ON public.holiday_requests
+  FOR EACH ROW EXECUTE FUNCTION public.set_holiday_days_count();
+
+ALTER TABLE public.holiday_requests ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Users can view own holiday requests"      ON public.holiday_requests;
+DROP POLICY IF EXISTS "Users can create own holiday requests"    ON public.holiday_requests;
+DROP POLICY IF EXISTS "Users can update own open requests"       ON public.holiday_requests;
+DROP POLICY IF EXISTS "Users can delete own unapproved requests" ON public.holiday_requests;
+DROP POLICY IF EXISTS "Admins can view all holiday requests"     ON public.holiday_requests;
+DROP POLICY IF EXISTS "Admins can update all holiday requests"   ON public.holiday_requests;
+
+CREATE POLICY "Users can view own holiday requests" ON public.holiday_requests
+  FOR SELECT USING (auth.uid() = user_id);
+CREATE POLICY "Users can create own holiday requests" ON public.holiday_requests
+  FOR INSERT WITH CHECK (auth.uid() = user_id AND status = 'pending');
+CREATE POLICY "Users can update own open requests" ON public.holiday_requests
+  FOR UPDATE
+  USING      (auth.uid() = user_id AND status IN ('pending', 'rejected'))
+  WITH CHECK (auth.uid() = user_id AND status = 'pending');
+CREATE POLICY "Users can delete own unapproved requests" ON public.holiday_requests
+  FOR DELETE USING (auth.uid() = user_id AND status <> 'approved');
+CREATE POLICY "Admins can view all holiday requests" ON public.holiday_requests
+  FOR SELECT USING (public.is_admin());
+CREATE POLICY "Admins can update all holiday requests" ON public.holiday_requests
+  FOR UPDATE USING (public.is_admin());
+DROP POLICY IF EXISTS "Admins can create holiday requests" ON public.holiday_requests;
+CREATE POLICY "Admins can create holiday requests" ON public.holiday_requests
+  FOR INSERT WITH CHECK (public.is_admin());
+
+-- Lets an employee dismiss the "booked for you" flag without the UPDATE policy
+-- (which forces rows back to 'pending') getting in the way.
+CREATE OR REPLACE FUNCTION public.acknowledge_holiday(p_id UUID)
+RETURNS VOID AS $$
+BEGIN
+  UPDATE public.holiday_requests
+  SET acknowledged_at = NOW()
+  WHERE id = p_id AND user_id = auth.uid();
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+REVOKE ALL ON FUNCTION public.acknowledge_holiday(UUID) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.acknowledge_holiday(UUID) TO authenticated;
+
+DROP POLICY IF EXISTS "Admins can update all profiles" ON public.profiles;
+CREATE POLICY "Admins can update all profiles" ON public.profiles
+  FOR UPDATE USING (public.is_admin());
+
+CREATE INDEX IF NOT EXISTS holiday_requests_user_id_idx    ON public.holiday_requests(user_id);
+CREATE INDEX IF NOT EXISTS holiday_requests_status_idx     ON public.holiday_requests(status);
+CREATE INDEX IF NOT EXISTS holiday_requests_start_date_idx ON public.holiday_requests(start_date);
+
+-- Permanent, append-only record of every decision. "Edit & resubmit" reuses the
+-- request row, so without this a rejection would vanish once the employee
+-- resubmitted. Dates are snapshotted so history survives later edits.
+CREATE TABLE IF NOT EXISTS public.holiday_decisions (
+  id         UUID DEFAULT uuid_generate_v4() PRIMARY KEY,
+  request_id UUID REFERENCES public.holiday_requests(id) ON DELETE SET NULL,
+  user_id    UUID REFERENCES public.profiles ON DELETE CASCADE NOT NULL,
+  admin_id   UUID REFERENCES public.profiles,
+  decision   TEXT NOT NULL CHECK (decision IN ('approved', 'rejected')),
+  note       TEXT,
+  start_date DATE NOT NULL,
+  end_date   DATE NOT NULL,
+  days_count INT  NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ DEFAULT NOW() NOT NULL
+);
+
+ALTER TABLE public.holiday_decisions ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Users can view own holiday decisions"  ON public.holiday_decisions;
+DROP POLICY IF EXISTS "Admins can view all holiday decisions" ON public.holiday_decisions;
+DROP POLICY IF EXISTS "Admins can record holiday decisions"   ON public.holiday_decisions;
+
+CREATE POLICY "Users can view own holiday decisions" ON public.holiday_decisions
+  FOR SELECT USING (auth.uid() = user_id);
+CREATE POLICY "Admins can view all holiday decisions" ON public.holiday_decisions
+  FOR SELECT USING (public.is_admin());
+CREATE POLICY "Admins can record holiday decisions" ON public.holiday_decisions
+  FOR INSERT WITH CHECK (public.is_admin());
+-- No UPDATE or DELETE policy on purpose: history is append-only.
+
+CREATE INDEX IF NOT EXISTS holiday_decisions_user_id_idx    ON public.holiday_decisions(user_id);
+CREATE INDEX IF NOT EXISTS holiday_decisions_request_id_idx ON public.holiday_decisions(request_id);
+CREATE INDEX IF NOT EXISTS holiday_decisions_created_at_idx ON public.holiday_decisions(created_at DESC);
+
 -- ── Backfill profiles for any existing auth users ───────────────────────────
 INSERT INTO public.profiles (id, email, name, role)
 SELECT id, email, COALESCE(raw_user_meta_data->>'name', ''), 'user'

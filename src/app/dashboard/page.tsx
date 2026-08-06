@@ -1,6 +1,7 @@
 import { createClient } from '@/lib/supabase/server'
 import Link from 'next/link'
-import { Plus, FileText, ChevronRight, ClipboardCheck, ClipboardList, Wind } from 'lucide-react'
+import { Plus, FileText, ChevronRight, ClipboardCheck, ClipboardList, Wind, LayoutDashboard, CalendarDays } from 'lucide-react'
+import SectionSwitch from '@/components/SectionSwitch'
 import StatusBadge from '@/components/StatusBadge'
 import DateFilter from '@/components/DateFilter'
 import { Submission, SiteRecord } from '@/lib/types'
@@ -71,9 +72,16 @@ export default async function DashboardPage({
     siteRecordQuery = siteRecordQuery.gte('created_at', range.from).lte('created_at', range.to)
   }
 
-  const [checklistResult, siteRecordResult] = await Promise.all([
+  const [checklistResult, siteRecordResult, { count: unseenHolidays }] = await Promise.all([
     showChecklists  ? checklistQuery  : Promise.resolve({ data: [] }),
     showSiteRecords ? siteRecordQuery : Promise.resolve({ data: [] }),
+    // Manager-booked holidays this user has not acknowledged yet.
+    supabase
+      .from('holiday_requests')
+      .select('id', { count: 'exact', head: true })
+      .eq('user_id', user?.id)
+      .eq('created_by_admin', true)
+      .is('acknowledged_at', null),
   ])
 
   const submissions  = checklistResult.data
@@ -103,12 +111,24 @@ export default async function DashboardPage({
   return (
     <div className="space-y-6 pb-8">
       {/* Header */}
-      <div className="pt-2">
-        <h1 className="text-2xl font-bold text-gray-900">My Submissions</h1>
-        <p className="text-gray-500 text-sm mt-1">
-          Submit and track your daily checklists and site record sheets
-        </p>
+      <div className="flex items-center gap-3 pt-2">
+        <div className="w-10 h-10 bg-[#1B4332] rounded-[3px] flex items-center justify-center flex-shrink-0">
+          <LayoutDashboard className="w-5 h-5 text-white" />
+        </div>
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900">My Dashboard</h1>
+          <p className="text-gray-500 text-sm mt-0.5">
+            Submit and track your daily checklists and site record sheets
+          </p>
+        </div>
       </div>
+
+      <SectionSwitch
+        tabs={[
+          { href: '/dashboard', label: 'My Submissions', icon: ClipboardList, active: true },
+          { href: '/dashboard/holidays', label: 'Holiday Planner', icon: CalendarDays, count: unseenHolidays ?? 0 },
+        ]}
+      />
 
       {/* Action Cards — even 3-up row on desktop, stacked on mobile */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">

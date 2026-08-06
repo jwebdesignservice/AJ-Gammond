@@ -1,10 +1,15 @@
 import { createClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
-import { Shield, Search, ClipboardCheck, FileText } from 'lucide-react'
+import {
+  Shield, Search, ClipboardCheck, FileText, CalendarDays,
+  ClipboardList, Clock, CheckCircle2, AlertCircle,
+} from 'lucide-react'
 import StatusBadge from '@/components/StatusBadge'
 import { SubmissionStatus } from '@/lib/types'
 import AdminFilters from './AdminFilters'
+import StatCard from '@/components/StatCard'
+import SectionSwitch from '@/components/SectionSwitch'
 
 interface PageProps {
   searchParams: Promise<{ status?: string; search?: string; from?: string; to?: string; type?: string }>
@@ -61,9 +66,13 @@ export default async function AdminPage({ searchParams }: PageProps) {
   if (params.from) srQuery = srQuery.gte('created_at', params.from)
   if (params.to) srQuery = srQuery.lte('created_at', params.to + 'T23:59:59')
 
-  const [{ data: submissions }, { data: siteRecords }] = await Promise.all([
+  const [{ data: submissions }, { data: siteRecords }, { count: pendingHolidays }] = await Promise.all([
     subQuery,
     srQuery,
+    supabase
+      .from('holiday_requests')
+      .select('id', { count: 'exact', head: true })
+      .eq('status', 'pending'),
   ])
 
   // Unify into a single list
@@ -121,32 +130,42 @@ export default async function AdminPage({ searchParams }: PageProps) {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-3">
-        <Shield className="w-6 h-6 text-[#1B4332]" />
-        <h1 className="text-2xl font-bold text-gray-900">Admin Dashboard</h1>
+      {/* Header */}
+      <div className="flex items-center gap-3 pt-2">
+        <div className="w-10 h-10 bg-[#1B4332] rounded-[3px] flex items-center justify-center flex-shrink-0">
+          <Shield className="w-5 h-5 text-white" />
+        </div>
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900">Admin Dashboard</h1>
+          <p className="text-gray-500 text-sm mt-0.5">Review submissions and manage the team</p>
+        </div>
       </div>
 
-      {/* Stats row */}
+      {/* Section switcher */}
+      <SectionSwitch
+        tabs={[
+          { href: '/dashboard/admin', label: 'Form Submissions', icon: ClipboardList, active: true },
+          { href: '/dashboard/admin/holidays', label: 'Holiday Planner', icon: CalendarDays, count: pendingHolidays ?? 0 },
+        ]}
+      />
+
+      {/* Stats */}
       <div className="grid grid-cols-3 gap-3">
-        <div className="card text-center py-3">
-          <p className="text-2xl font-bold text-amber-600">{pending}</p>
-          <p className="text-xs font-medium text-gray-500 uppercase tracking-wide">Pending</p>
-        </div>
-        <div className="card text-center py-3">
-          <p className="text-2xl font-bold text-green-600">{approved}</p>
-          <p className="text-xs font-medium text-gray-500 uppercase tracking-wide">Approved</p>
-        </div>
-        <div className="card text-center py-3">
-          <p className="text-2xl font-bold text-red-600">{rejected}</p>
-          <p className="text-xs font-medium text-gray-500 uppercase tracking-wide">Rejected</p>
-        </div>
+        {[
+          { label: 'Pending',  value: pending,  icon: Clock,        tone: 'text-amber-600', bg: 'bg-amber-50' },
+          { label: 'Approved', value: approved, icon: CheckCircle2, tone: 'text-green-600', bg: 'bg-green-50' },
+          { label: 'Rejected', value: rejected, icon: AlertCircle,  tone: 'text-red-600',   bg: 'bg-red-50' },
+        ].map((stat) => (
+          <StatCard key={stat.label} {...stat} />
+        ))}
       </div>
 
       <AdminFilters />
 
-      <div className="text-sm text-gray-600">
-        Showing {filtered.length} submission{filtered.length !== 1 ? 's' : ''}
-      </div>
+      <p className="text-sm text-gray-600">
+        Showing <span className="font-bold text-gray-900">{filtered.length}</span>{' '}
+        submission{filtered.length !== 1 ? 's' : ''}
+      </p>
 
       {filtered.length === 0 ? (
         <div className="card text-center py-12">
