@@ -53,9 +53,18 @@ export default function EditSubmissionPage({ params }: { params: Promise<{ id: s
       }
 
       const sub = data as Submission
-      setSubmission(sub)
-
       const fd = sub.form_data as FormData
+
+      // This editor is the Trencher form. Loading a dust collector checklist
+      // into it would drop the PPE section and engine hours on save, so stop
+      // here rather than silently corrupt the record.
+      if (fd.formType === 'dust_collector') {
+        setError('Dust collector checklists cannot be edited yet. Please submit a new Dust Collectors checklist instead.')
+        setInitialLoading(false)
+        return
+      }
+
+      setSubmission(sub)
       setDate(fd.date ?? new Date().toISOString().split('T')[0])
       setContractor(fd.contractor ?? '')
       setSiteAddress(fd.siteAddress ?? '')
@@ -185,7 +194,7 @@ export default function EditSubmissionPage({ params }: { params: Promise<{ id: s
       }
 
       // Update existing submission
-      const { error: updateError } = await supabase
+      const { data: updated, error: updateError } = await supabase
         .from('submissions')
         .update({
           status: 'pending',
@@ -196,8 +205,37 @@ export default function EditSubmissionPage({ params }: { params: Promise<{ id: s
           media_urls: allMediaUrls,
         })
         .eq('id', id)
+        .select('id')
 
       if (updateError) throw updateError
+      // RLS blocks silently (0 rows, no error) — surface it instead of
+      // redirecting as if the resubmit worked.
+      if (!updated || updated.length === 0) {
+        throw new Error('This checklist could not be resubmitted. It may already have been reviewed — please refresh and try again.')
+      }
+
+      // Notify the admin, same as a fresh submission.
+      try {
+        await fetch('/api/send-submission', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            submissionId: id,
+            name,
+            contractor,
+            siteAddress,
+            machineType,
+            machineCode,
+            siteItems,
+            machineItems,
+            comment,
+            signature,
+            submittedAt: new Date().toLocaleString('en-GB'),
+          }),
+        })
+      } catch {
+        // Email failure doesn't block submission
+      }
 
       // Hard redirect ensures dashboard server component fetches fresh data
       window.location.href = '/dashboard'

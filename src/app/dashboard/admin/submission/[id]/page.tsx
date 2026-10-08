@@ -140,8 +140,47 @@ export default async function AdminSubmissionPage({ params }: { params: Promise<
               <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Machine Code</p>
               <p className="text-gray-900 font-medium mt-0.5">{formData.machineCode || '—'}</p>
             </div>
+            {formData.engineHours && (
+              <div className="px-4 py-3 border-t border-gray-200 sm:col-span-2">
+                <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Engine Hours</p>
+                <p className="text-gray-900 font-medium mt-0.5">{formData.engineHours}</p>
+              </div>
+            )}
           </div>
         </div>
+
+        {/* PPE Equipment — dust collector forms only */}
+        {formData.ppeEquipment && formData.ppeEquipment.length > 0 && (
+          <div className="border border-gray-200 rounded mb-6">
+            <div className="bg-[#1B4332] px-4 py-2">
+              <h3 className="text-sm font-bold text-white uppercase tracking-wide">PPE Equipment</h3>
+            </div>
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="bg-gray-100 border-b border-gray-200">
+                  <th className="text-left px-4 py-2 text-xs font-bold text-gray-600 uppercase tracking-wide">Item</th>
+                  <th className="text-center px-4 py-2 text-xs font-bold text-gray-600 uppercase tracking-wide w-24">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {formData.ppeEquipment.map((item, i) => {
+                  const val = resolveValue(item)
+                  return (
+                    <tr key={item.id} className={`border-b border-gray-200 ${i % 2 === 0 ? 'bg-white' : 'bg-gray-50'}`}>
+                      <td className="px-4 py-2.5 text-gray-700">{item.label}</td>
+                      <td className="px-4 py-2.5 text-center">
+                        {val === 'yes' && <span className="inline-block bg-green-500 text-white text-xs font-bold px-3 py-1 rounded">YES</span>}
+                        {val === 'no' && <span className="inline-block bg-red-500 text-white text-xs font-bold px-3 py-1 rounded">NO</span>}
+                        {val === 'na' && <span className="inline-block bg-gray-500 text-white text-xs font-bold px-3 py-1 rounded">N/A</span>}
+                        {val === null && <span className="text-gray-400">—</span>}
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
 
         {/* Section 1: Site Induction & Safety */}
         <div className="border border-gray-200 rounded mb-6">

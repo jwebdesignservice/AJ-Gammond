@@ -12,7 +12,7 @@ A mobile-first web app for daily safety and maintenance checks.
 
 ## Tech Stack
 
-- **Frontend:** Next.js 14 (App Router), TypeScript, Tailwind CSS
+- **Frontend:** Next.js 16 (App Router), TypeScript, Tailwind CSS
 - **Backend:** Supabase (Auth, Database, Storage)
 - **Icons:** Lucide React
 

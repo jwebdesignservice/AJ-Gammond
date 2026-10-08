@@ -168,6 +168,13 @@ CREATE POLICY "Users can view own submissions"    ON public.submissions FOR SELE
 CREATE POLICY "Users can create submissions"      ON public.submissions FOR INSERT WITH CHECK (auth.uid() = user_id);
 CREATE POLICY "Admins can view all submissions"   ON public.submissions FOR SELECT USING (public.is_admin());
 CREATE POLICY "Admins can update all submissions" ON public.submissions FOR UPDATE USING (public.is_admin());
+-- Operatives may resubmit their own draft / rejected forms, but the row can
+-- only land on 'draft' or 'pending' — nobody can approve their own work.
+DROP POLICY IF EXISTS "Users can update own open submissions" ON public.submissions;
+CREATE POLICY "Users can update own open submissions" ON public.submissions
+  FOR UPDATE
+  USING      (auth.uid() = user_id AND status IN ('draft', 'rejected', 'needs_review'))
+  WITH CHECK (auth.uid() = user_id AND status IN ('draft', 'pending'));
 
 -- ── Policies: submission_notes ──────────────────────────────────────────────
 DROP POLICY IF EXISTS "Users can view notes on own submissions" ON public.submission_notes;
@@ -199,6 +206,13 @@ CREATE POLICY "Users can view own site records"    ON public.site_records FOR SE
 CREATE POLICY "Users can create site records"      ON public.site_records FOR INSERT WITH CHECK (auth.uid() = user_id);
 CREATE POLICY "Admins can view all site records"   ON public.site_records FOR SELECT USING (public.is_admin());
 CREATE POLICY "Admins can update all site records" ON public.site_records FOR UPDATE USING (public.is_admin());
+-- Same rule as submissions: drafts can be saved again and submitted, rejected
+-- records can be resubmitted, but never self-approved.
+DROP POLICY IF EXISTS "Users can update own open site records" ON public.site_records;
+CREATE POLICY "Users can update own open site records" ON public.site_records
+  FOR UPDATE
+  USING      (auth.uid() = user_id AND status IN ('draft', 'rejected', 'needs_review'))
+  WITH CHECK (auth.uid() = user_id AND status IN ('draft', 'pending'));
 
 -- ── Storage bucket ──────────────────────────────────────────────────────────
 INSERT INTO storage.buckets (id, name, public)

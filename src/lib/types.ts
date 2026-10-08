@@ -17,12 +17,18 @@ export type MachineCode = '030' | '066' | '1405' | '1408' | '1409' | '1415' | '1
 export type DustCollectorCode = 'JMS 10' | 'JMS 20' | 'JMS 30'
 
 export interface FormData {
+  /** 'dust_collector' for the Dust Collectors checklist; absent on Trencher forms. */
+  formType?: 'dust_collector'
   date?: string
   contractor: string
   siteAddress: string
-  machineType: MachineType | ''
-  machineCode: MachineCode | ''
+  machineType: MachineType | 'Dust Collector' | ''
+  machineCode: MachineCode | DustCollectorCode | ''
+  /** Dust collector only. */
+  engineHours?: string
   siteInduction: CheckItem[]
+  /** Dust collector only. */
+  ppeEquipment?: CheckItem[]
   machineChecks: CheckItem[]
   comment: string
   name: string

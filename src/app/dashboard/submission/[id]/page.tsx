@@ -157,12 +157,21 @@ export default async function SubmissionPage({ params }: { params: Promise<{ id:
                 <p className="text-gray-900 font-medium">{formData.machineCode}</p>
               </div>
             )}
+            {formData.engineHours && (
+              <div>
+                <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">Engine Hours</p>
+                <p className="text-gray-900 font-medium">{formData.engineHours}</p>
+              </div>
+            )}
           </div>
         </div>
       )}
 
-      {/* Checklists */}
+      {/* Checklists — PPE section only exists on dust collector forms */}
       <ChecklistReadOnly title="Site Induction & Safety" items={formData.siteInduction} />
+      {formData.ppeEquipment && formData.ppeEquipment.length > 0 && (
+        <ChecklistReadOnly title="PPE Equipment" items={formData.ppeEquipment} />
+      )}
       <ChecklistReadOnly title="Machine Daily Checks" items={formData.machineChecks} />
 
       {/* Additional info */}

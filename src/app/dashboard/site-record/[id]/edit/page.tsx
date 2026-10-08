@@ -164,7 +164,7 @@ export default function EditSiteRecordPage({ params }: { params: Promise<{ id: s
       const newMedia = await uploadFiles(user.id)
       const allMedia = [...existingMedia, ...newMedia]
 
-      const { error: updateError } = await supabase
+      const { data: updated, error: updateError } = await supabase
         .from('site_records')
         .update({
           status:                'pending',
@@ -185,8 +185,41 @@ export default function EditSiteRecordPage({ params }: { params: Promise<{ id: s
           ajg_rep_name:                    ajgRepName,
         })
         .eq('id', id)
+        .select('id')
 
       if (updateError) throw updateError
+      // RLS blocks silently (0 rows, no error) — surface it instead of
+      // redirecting as if the submit worked.
+      if (!updated || updated.length === 0) {
+        throw new Error('This record could not be submitted. It may already have been reviewed — please refresh and try again.')
+      }
+
+      // Notify the admin — the create page does this, and a draft that is
+      // submitted later needs the same approve/reject email.
+      try {
+        await fetch('/api/send-site-record', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            submissionId: id,
+            customer,
+            machineType,
+            siteAddress,
+            machineCode,
+            rows,
+            materials,
+            worksAgreedBy,
+            capacity,
+            signedPresence,
+            presenceSig,
+            ajgRepName,
+            ajgRepSig,
+            submittedAt: new Date().toLocaleString('en-GB'),
+          }),
+        })
+      } catch {
+        // Email failure doesn't block submission
+      }
 
       window.location.href = '/dashboard'
     } catch (err: unknown) {
@@ -206,7 +239,7 @@ export default function EditSiteRecordPage({ params }: { params: Promise<{ id: s
       const newMedia = await uploadFiles(user.id)
       const allMedia = [...existingMedia, ...newMedia]
 
-      const { error: updateError } = await supabase
+      const { data: updated, error: updateError } = await supabase
         .from('site_records')
         .update({
           status:                'draft',
@@ -227,8 +260,12 @@ export default function EditSiteRecordPage({ params }: { params: Promise<{ id: s
           ajg_rep_name:                    ajgRepName,
         })
         .eq('id', id)
+        .select('id')
 
       if (updateError) throw updateError
+      if (!updated || updated.length === 0) {
+        throw new Error('This draft could not be saved. Please refresh and try again.')
+      }
 
       window.location.href = '/dashboard'
     } catch (err: unknown) {
