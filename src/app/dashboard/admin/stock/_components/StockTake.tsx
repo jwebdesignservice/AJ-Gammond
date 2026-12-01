@@ -38,7 +38,11 @@ export default function StockTake({ items, categories, locations, recentTakes }:
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState('all')
   const [location, setLocation] = useState('all')
-  const [onlyUncounted, setOnlyUncounted] = useState(false)
+  // "Only show items not counted yet" works from the list of items that were
+  // uncounted when it was switched on. Filtering on the live counts instead
+  // would hide a row on its first keystroke, so "12" would be saved as "1".
+  const [uncountedIds, setUncountedIds] = useState<Set<string> | null>(null)
+  const onlyUncounted = uncountedIds !== null
   const [confirming, setConfirming] = useState(false)
   const [done, setDone] = useState<{ counted: number; changed: number } | null>(null)
   const [error, setError] = useState('')
@@ -75,16 +79,28 @@ export default function StockTake({ items, categories, locations, recentTakes }:
       .filter((i) => {
         if (category === 'none' ? i.category_id : category !== 'all' && i.category_id !== category) return false
         if (location === 'none' ? i.location_id : location !== 'all' && i.location_id !== location) return false
-        if (onlyUncounted && (counts[i.id] ?? '').trim() !== '') return false
+        if (uncountedIds && !uncountedIds.has(i.id)) return false
         if (!q) return true
         return [i.name, i.sku].some((f) => f?.toLowerCase().includes(q))
       })
-      // Grouping by location matches how people walk round the yard.
-      .sort((a, b) =>
-        (locationName.get(a.location_id ?? '') ?? '~').localeCompare(locationName.get(b.location_id ?? '') ?? '~') ||
-        a.name.localeCompare(b.name)
-      )
-  }, [items, search, category, location, onlyUncounted, counts, locationName])
+      // Grouping by location matches how people walk round the yard;
+      // items with no location come last.
+      .sort((a, b) => {
+        const la = locationName.get(a.location_id ?? '')
+        const lb = locationName.get(b.location_id ?? '')
+        if (la && !lb) return -1
+        if (!la && lb) return 1
+        return (la && lb ? la.localeCompare(lb) : 0) || a.name.localeCompare(b.name)
+      })
+  }, [items, search, category, location, uncountedIds, locationName])
+
+  const snapshotUncounted = (from: Record<string, string>) =>
+    new Set(items.filter((i) => (from[i.id] ?? '').trim() === '').map((i) => i.id))
+
+  // Rows counted since the filter was switched on: still shown, until refreshed.
+  const countedSinceFilter = uncountedIds
+    ? [...uncountedIds].filter((id) => (counts[id] ?? '').trim() !== '').length
+    : 0
 
   const entered = items
     .map((i) => ({ item: i, counted: parse(counts[i.id]) }))
@@ -98,6 +114,7 @@ export default function StockTake({ items, categories, locations, recentTakes }:
     if (!confirm('Clear every count entered so far?')) return
     setCounts({})
     setNote('')
+    if (uncountedIds) setUncountedIds(snapshotUncounted({}))
   }
 
   const apply = () => {
@@ -114,6 +131,7 @@ export default function StockTake({ items, categories, locations, recentTakes }:
       }
       setCounts({})
       setNote('')
+      if (uncountedIds) setUncountedIds(snapshotUncounted({}))
       localStorage.removeItem(DRAFT_KEY)
       setConfirming(false)
       setDone({ counted: result.counted ?? entered.length, changed: result.changed ?? 0 })
@@ -170,15 +188,26 @@ export default function StockTake({ items, categories, locations, recentTakes }:
           <option value="none">No category</option>
         </select>
         <div className="md:col-span-4 flex flex-wrap items-center justify-between gap-2">
-          <label className="inline-flex items-center gap-2 text-sm text-gray-700 cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={onlyUncounted}
-              onChange={(e) => setOnlyUncounted(e.target.checked)}
-              className="w-4 h-4 accent-[#1B4332]"
-            />
-            Only show items not counted yet
-          </label>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <label className="inline-flex items-center gap-2 text-sm text-gray-700 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={onlyUncounted}
+                onChange={(e) => setUncountedIds(e.target.checked ? snapshotUncounted(counts) : null)}
+                className="w-4 h-4 accent-[#1B4332]"
+              />
+              Only show items not counted yet
+            </label>
+            {countedSinceFilter > 0 && (
+              <button
+                type="button"
+                className="text-sm font-semibold text-[#1B4332] hover:underline"
+                onClick={() => setUncountedIds(snapshotUncounted(counts))}
+              >
+                Hide the {countedSinceFilter} just counted
+              </button>
+            )}
+          </div>
           <div className="flex gap-2">
             <button type="button" className={BTN_SECONDARY} onClick={() => window.print()}>
               <Printer className="w-4 h-4" />

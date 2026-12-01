@@ -3,7 +3,10 @@
 import { revalidatePath } from 'next/cache'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { createClient } from '@/lib/supabase/server'
-import type { StockMovementType } from '@/lib/stock'
+import {
+  fetchAllRows, normaliseMovement, parseHistoryFilters, requestTime, stockHistoryQuery,
+  type StockMovementRow, type StockMovementType,
+} from '@/lib/stock'
 
 type Result = { error?: string }
 
@@ -51,7 +54,7 @@ const clean = (v: string | null | undefined) => {
 /** '' -> null, otherwise a finite number >= 0, or an error message. */
 function parseAmount(raw: string | number | null | undefined, label: string): { value: number | null; error?: string } {
   if (raw === null || raw === undefined || String(raw).trim() === '') return { value: null }
-  const n = Number(String(raw).replace(/[£,\s]/g, ''))
+  const n = Number(String(raw).replace(/[£$€,\s]/g, ''))
   if (!Number.isFinite(n)) return { value: null, error: `${label} must be a number.` }
   if (n < 0) return { value: null, error: `${label} cannot be negative.` }
   return { value: Math.round(n * 100) / 100 }
@@ -265,9 +268,40 @@ export async function applyStockTake(
   return { counted: take?.items_counted ?? entries.length, changed: take?.items_changed ?? 0 }
 }
 
+// ── History export ───────────────────────────────────────────────────────
+
+const EXPORT_MAX = 20000
+
+/**
+ * Every movement matching the history page's type and date filters, not just
+ * the rows loaded on screen. The text search is applied in the browser.
+ */
+export async function exportStockHistory(
+  type: string,
+  days: string
+): Promise<Result & { rows?: StockMovementRow[]; truncated?: boolean }> {
+  const { supabase, userId, error: authError } = await requireAdmin()
+  if (authError || !userId) return { error: authError ?? 'Not authorised.' }
+
+  const filters = parseHistoryFilters({ type, days })
+  const now = requestTime()
+  const { data, error } = await fetchAllRows<StockMovementRow>(
+    (from, to) => stockHistoryQuery(supabase, filters, now).range(from, to),
+    EXPORT_MAX + 1
+  )
+  if (error) return { error: friendly(error) }
+
+  return {
+    rows: data.slice(0, EXPORT_MAX).map(normaliseMovement),
+    truncated: data.length > EXPORT_MAX,
+  }
+}
+
 // ── Import ───────────────────────────────────────────────────────────────
 
 export interface ImportRow {
+  /** The row's number in the uploaded spreadsheet, for "Row N skipped" messages. */
+  row?: number
   name: string
   sku?: string
   category?: string
@@ -289,10 +323,13 @@ export async function importStockItems(
   if (rows.length === 0) return { error: 'There are no rows to import.' }
   if (rows.length > 2000) return { error: 'Please import 2,000 rows or fewer at a time.' }
 
-  const { data: existing, error: readError } = await supabase.from('stock_items').select('sku')
+  const { data: existing, error: readError } = await fetchAllRows<{ sku: string | null }>(
+    (from, to) => supabase.from('stock_items').select('sku').not('sku', 'is', null).order('id').range(from, to),
+    Infinity
+  )
   if (readError) return { error: friendly(readError) }
   const takenSkus = new Set(
-    (existing as { sku: string | null }[]).map((r) => r.sku?.trim().toLowerCase()).filter(Boolean) as string[]
+    existing.map((r) => r.sku?.trim().toLowerCase()).filter(Boolean) as string[]
   )
 
   const categoryCache = new Map<string, string>()
@@ -302,7 +339,9 @@ export async function importStockItems(
 
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i]
-    const rowNumber = i + 2 // +1 for the header, +1 for 1-based counting
+    // The browser sends each row's spreadsheet row number (blank rows count);
+    // without one, assume a header row and no gaps.
+    const rowNumber = Number.isInteger(row.row) && row.row! > 0 ? row.row! : i + 2
     const name = clean(row.name)
     if (!name) { skipped.push({ row: rowNumber, reason: 'No name' }); continue }
 

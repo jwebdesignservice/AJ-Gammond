@@ -3,12 +3,12 @@
 import { useMemo, useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { CheckCircle2, Download, FileSpreadsheet, Loader2, Upload } from 'lucide-react'
-import { csvCell, parseCsv } from '@/lib/stock'
+import { CsvRecord, downloadCsv, parseCsv, readCsvFile } from '@/lib/stock'
 import { importStockItems, ImportRow } from '../actions'
 import Modal from './Modal'
 import { BTN_PRIMARY, BTN_SECONDARY, ErrorNote } from './ui'
 
-type Field = keyof ImportRow
+type Field = Exclude<keyof ImportRow, 'row'>
 
 /** Column headings we recognise, after lower-casing and removing spaces/symbols. */
 const ALIASES: Record<Field, string[]> = {
@@ -45,30 +45,24 @@ function mapHeaders(headers: string[]) {
 
 function downloadTemplate() {
   const example = ['Trencher teeth – carbide', 'TT-100', 'Cutting parts', 'Yard container 1', 'each', '120', '40', '6.50', 'Vermeer', 'Fits T655', '']
-  const csv = [TEMPLATE_HEADERS, example].map((r) => r.map(csvCell).join(',')).join('\r\n')
-  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
-  const a = document.createElement('a')
-  a.href = url
-  a.download = 'stock-import-template.csv'
-  a.click()
-  URL.revokeObjectURL(url)
+  downloadCsv('stock-import-template.csv', [TEMPLATE_HEADERS, example])
 }
 
 export default function ImportModal({ onClose }: { onClose: () => void }) {
   const router = useRouter()
   const fileRef = useRef<HTMLInputElement>(null)
   const [fileName, setFileName] = useState('')
-  const [table, setTable] = useState<string[][] | null>(null)
+  const [table, setTable] = useState<CsvRecord[] | null>(null)
   const [error, setError] = useState('')
   const [result, setResult] = useState<{ created: number; skipped: { row: number; reason: string }[] } | null>(null)
   const [pending, startTransition] = useTransition()
 
   const parsed = useMemo(() => {
     if (!table || table.length === 0) return null
-    const [headers, ...body] = table
+    const [{ cells: headers }, ...body] = table
     const map = mapHeaders(headers)
-    const rows: ImportRow[] = body.map((cells) => {
-      const row = { name: '' } as ImportRow
+    const rows: ImportRow[] = body.map(({ cells, row: rowNumber }) => {
+      const row = { name: '', row: rowNumber } as ImportRow
       for (const [field, index] of Object.entries(map) as [Field, number][]) {
         row[field] = cells[index] ?? ''
       }
@@ -88,7 +82,7 @@ export default function ImportModal({ onClose }: { onClose: () => void }) {
       return
     }
     setFileName(file.name)
-    setTable(parseCsv(await file.text()))
+    setTable(parseCsv(await readCsvFile(file)))
   }
 
   const runImport = () => {
