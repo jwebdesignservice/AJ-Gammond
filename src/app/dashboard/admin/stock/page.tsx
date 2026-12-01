@@ -1,7 +1,7 @@
 export const dynamic = 'force-dynamic'
 
 import { requireAdminPage } from '@/lib/admin'
-import { StockCategory, StockLocation, isMissingStockTables, normaliseItem } from '@/lib/stock'
+import { StockCategory, StockLocation, fetchAllRows, isMissingStockTables, normaliseItem } from '@/lib/stock'
 import StockItems from './_components/StockItems'
 import { SetupNotice } from './_components/ui'
 
@@ -9,7 +9,7 @@ export default async function StockPage() {
   const { supabase } = await requireAdminPage()
 
   const [items, categories, locations] = await Promise.all([
-    supabase.from('stock_items').select('*').order('name'),
+    fetchAllRows((from, to) => supabase.from('stock_items').select('*').order('name').order('id').range(from, to)),
     supabase.from('stock_categories').select('*').order('name'),
     supabase.from('stock_locations').select('*').order('name'),
   ])

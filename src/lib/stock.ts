@@ -142,17 +142,87 @@ export function isMissingStockTables(error: { code?: string; message?: string } 
   )
 }
 
+/**
+ * Supabase's API returns at most 1,000 rows per request, so anything that can
+ * grow past that is read in pages of 1,000. `page(from, to)` must order by a
+ * unique column last (e.g. `.order('id')`), otherwise rows sharing a sort value,
+ * such as every movement from one stock take, can repeat or go missing
+ * between pages. Reads at most `max` rows.
+ */
+const API_PAGE = 1000
+
+export async function fetchAllRows<T = Record<string, unknown>>(
+  page: (from: number, to: number) => PromiseLike<{ data: unknown; error: { code?: string; message: string } | null }>,
+  max = 20000
+): Promise<{ data: T[]; error: { code?: string; message: string } | null }> {
+  const rows: T[] = []
+  while (rows.length < max) {
+    const want = Math.min(API_PAGE, max - rows.length)
+    const { data, error } = await page(rows.length, rows.length + want - 1)
+    if (error) return { data: rows, error }
+    const batch = (data ?? []) as T[]
+    rows.push(...batch)
+    if (batch.length < want) break
+  }
+  return { data: rows, error: null }
+}
+
 /** Live items at or below their reorder level (including out of stock). */
 export async function countLowStock(supabase: SupabaseClient): Promise<number> {
-  const { data, error } = await supabase
-    .from('stock_items')
-    .select('quantity, min_quantity')
-    .eq('archived', false)
-  if (error || !data) return 0
+  const { data, error } = await fetchAllRows((from, to) =>
+    supabase
+      .from('stock_items')
+      .select('quantity, min_quantity')
+      .eq('archived', false)
+      .order('id')
+      .range(from, to)
+  )
+  if (error) return 0
   return data
     .map((row) => normaliseItem(row))
     .filter((item) => item.min_quantity !== null && stockStatus(item) !== 'ok').length
 }
+
+// ── History filters (shared by the history page and its export) ──────────
+
+export const HISTORY_RANGES = [
+  { value: '', label: 'Any time', days: null },
+  { value: '7', label: 'Last 7 days', days: 7 },
+  { value: '30', label: 'Last 30 days', days: 30 },
+  { value: '90', label: 'Last 90 days', days: 90 },
+] as const
+
+export interface HistoryFilters {
+  type: StockMovementType | null
+  days: number | null
+}
+
+/** Reads ?type= and ?days= safely; anything unrecognised means "all". */
+export function parseHistoryFilters(raw: { type?: string | null; days?: string | null }): HistoryFilters {
+  const type = raw.type && Object.hasOwn(MOVEMENT_LABELS, raw.type) ? (raw.type as StockMovementType) : null
+  const range = HISTORY_RANGES.find((r) => r.days !== null && r.value === raw.days)
+  return { type, days: range?.days ?? null }
+}
+
+/** Newest first, filtered on the server so paging and export see every matching row. */
+export function stockHistoryQuery(supabase: SupabaseClient, filters: HistoryFilters, now: number) {
+  let query = supabase
+    .from('stock_movements')
+    .select('*, item:item_id (id, name, unit, sku), person:created_by (name, email)')
+  if (filters.type) query = query.eq('type', filters.type)
+  if (filters.days) query = query.gte('created_at', new Date(windowStart(filters.days, now)).toISOString())
+  return query.order('created_at', { ascending: false }).order('id', { ascending: false })
+}
+
+/** Text search over a history row, used on screen and for export. */
+export function movementMatches(m: StockMovementRow, search: string) {
+  const q = search.trim().toLowerCase()
+  if (!q) return true
+  return [m.item?.name, m.item?.sku, m.note, m.reference, m.person?.name, m.person?.email]
+    .some((f) => f?.toLowerCase().includes(q))
+}
+
+// ── CSV ──────────────────────────────────────────────────────────────────
 
 /** Quote a value for CSV: always wrapped, with inner quotes doubled. */
 export function csvCell(value: unknown) {
@@ -161,15 +231,62 @@ export function csvCell(value: unknown) {
 }
 
 /**
- * Minimal CSV parser (handles quoted fields, doubled quotes, commas and
- * newlines inside quotes). Returns rows of trimmed cells.
+ * Saves rows as a CSV download (browser only). The leading BOM makes Excel
+ * read it as UTF-8, so £, – and accents survive. The link is released a
+ * moment later because Safari fails the download if it is released at once.
  */
-export function parseCsv(text: string): string[][] {
-  const rows: string[][] = []
+export function downloadCsv(filename: string, rows: unknown[][]) {
+  const csv = rows.map((r) => r.map(csvCell).join(',')).join('\r\n')
+  const url = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 10_000)
+}
+
+/**
+ * Reads an uploaded CSV. Excel's plain "CSV (Comma delimited)" is saved in
+ * the Windows character set rather than UTF-8, so if the file is not valid
+ * UTF-8 it is read as Windows-1252 instead (otherwise £ turns into �).
+ */
+export async function readCsvFile(file: Blob) {
+  const bytes = await file.arrayBuffer()
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+  } catch {
+    return new TextDecoder('windows-1252').decode(bytes)
+  }
+}
+
+export interface CsvRecord {
+  cells: string[]
+  /** 1-based row number as a spreadsheet would show it, blank rows included. */
+  row: number
+}
+
+/**
+ * Minimal CSV parser (handles quoted fields, doubled quotes, commas and
+ * newlines inside quotes). Returns the non-blank rows as trimmed cells, each
+ * with its spreadsheet row number so messages can point at the right row.
+ */
+export function parseCsv(text: string): CsvRecord[] {
+  const records: CsvRecord[] = []
   let row: string[] = []
   let cell = ''
   let inQuotes = false
+  let rowNumber = 1
   const input = text.replace(/^﻿/, '')
+
+  const endRow = () => {
+    row.push(cell.trim())
+    if (row.some((c) => c !== '')) records.push({ cells: row, row: rowNumber })
+    row = []
+    cell = ''
+    rowNumber++
+  }
 
   for (let i = 0; i < input.length; i++) {
     const ch = input[i]
@@ -185,15 +302,11 @@ export function parseCsv(text: string): string[][] {
     if (ch === ',') { row.push(cell.trim()); cell = ''; continue }
     if (ch === '\n' || ch === '\r') {
       if (ch === '\r' && input[i + 1] === '\n') i++
-      row.push(cell.trim())
-      if (row.some((c) => c !== '')) rows.push(row)
-      row = []
-      cell = ''
+      endRow()
       continue
     }
     cell += ch
   }
-  row.push(cell.trim())
-  if (row.some((c) => c !== '')) rows.push(row)
-  return rows
+  endRow()
+  return records
 }

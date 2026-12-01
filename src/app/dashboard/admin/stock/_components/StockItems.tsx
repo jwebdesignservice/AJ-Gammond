@@ -9,7 +9,7 @@ import {
   ClipboardCheck, Archive, ArchiveRestore, Trash2, ChevronRight, MapPin, Tag, X,
 } from 'lucide-react'
 import {
-  StockCategory, StockItem, StockLocation, csvCell, formatMoney, formatQty, stockStatus,
+  StockCategory, StockItem, StockLocation, downloadCsv, formatMoney, formatQty, stockStatus,
 } from '@/lib/stock'
 import { setStockItemArchived } from '../actions'
 import ItemFormModal from './ItemFormModal'
@@ -208,13 +208,7 @@ export default function StockItems({ items, categories, locations }: Props) {
       i.archived ? 'Archived' : { ok: 'In stock', low: 'Low stock', out: 'Out of stock' }[stockStatus(i)],
       i.supplier, i.description, i.notes,
     ])
-    const csv = [headers, ...rows].map((r) => r.map(csvCell).join(',')).join('\r\n')
-    const url = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }))
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `stock-${new Date().toISOString().slice(0, 10)}.csv`
-    a.click()
-    URL.revokeObjectURL(url)
+    downloadCsv(`stock-${new Date().toISOString().slice(0, 10)}.csv`, [headers, ...rows])
   }
 
   const onRowAction = (item: StockItem, action: 'adjust' | 'count' | 'edit' | 'archive' | 'restore' | 'delete') => {
