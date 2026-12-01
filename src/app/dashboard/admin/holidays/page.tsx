@@ -2,8 +2,8 @@ export const dynamic = 'force-dynamic'
 
 import { createClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
-import { Shield, Clock, Plane, CalendarCheck, ClipboardList, CalendarDays } from 'lucide-react'
-import SectionSwitch from '@/components/SectionSwitch'
+import { CalendarRange, Clock, Plane, CalendarCheck } from 'lucide-react'
+import PageHeader from '@/components/PageHeader'
 import { HolidayDecision, HolidayRequestWithUser, UserProfile } from '@/lib/types'
 import { colourForUser, toISODate } from '@/lib/holidays'
 import { CalendarEntry } from './TeamCalendar'
@@ -26,7 +26,9 @@ export default async function AdminHolidaysPage() {
   if (me?.role !== 'admin') redirect('/dashboard')
 
   const [{ data: profileRows }, { data: requestRows }, { data: decisionRows }] = await Promise.all([
-    supabase.from('profiles').select('id, name, email, role, holiday_allowance').order('name'),
+    // '*' rather than a column list so this still works before the
+    // hide_from_holiday_planner column exists.
+    supabase.from('profiles').select('*').order('name'),
     supabase
       .from('holiday_requests')
       .select('*, profiles:user_id (name, email)')
@@ -38,8 +40,14 @@ export default async function AdminHolidaysPage() {
       .limit(200),
   ])
 
-  const profiles = (profileRows ?? []) as UserProfile[]
-  const requests = (requestRows ?? []) as unknown as HolidayRequestWithUser[]
+  // Test / non-staff accounts are left out of every part of the planner:
+  // the employee list, calendar, requests, history and the totals.
+  const allProfiles = (profileRows ?? []) as UserProfile[]
+  const hiddenIds = new Set(allProfiles.filter((p) => p.hide_from_holiday_planner).map((p) => p.id))
+  const profiles = allProfiles.filter((p) => !hiddenIds.has(p.id))
+  const requests = ((requestRows ?? []) as unknown as HolidayRequestWithUser[]).filter(
+    (r) => !hiddenIds.has(r.user_id)
+  )
 
   const year = new Date().getFullYear()
   const inThisYear = (r: HolidayRequestWithUser) => r.start_date.startsWith(String(year))
@@ -100,7 +108,11 @@ export default async function AdminHolidaysPage() {
   const requestById = new Map(requests.map((r) => [r.id, r]))
   const latestSeen = new Set<string>()
 
-  const decisions: HolidayDecision[] = ((decisionRows ?? []) as unknown as DecisionRow[]).map((d) => {
+  const visibleDecisions = ((decisionRows ?? []) as unknown as DecisionRow[]).filter(
+    (d) => !hiddenIds.has(d.user_id)
+  )
+
+  const decisions: HolidayDecision[] = visibleDecisions.map((d) => {
     // Rows arrive newest first, so the first one seen per request is current.
     const isLatestForRequest = d.request_id ? !latestSeen.has(d.request_id) : false
     if (d.request_id) latestSeen.add(d.request_id)
@@ -153,24 +165,11 @@ export default async function AdminHolidaysPage() {
 
   return (
     <div className="space-y-5 pb-10">
-      {/* Header — matches the submissions page so the two feel like one area */}
-      <div className="flex items-center gap-3 pt-2">
-        <div className="w-10 h-10 bg-[#1B4332] rounded-[3px] flex items-center justify-center flex-shrink-0">
-          <Shield className="w-5 h-5 text-white" />
-        </div>
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Admin Dashboard</h1>
-          <p className="text-gray-500 text-sm mt-0.5">
-            Review requests and track the team&apos;s time off
-          </p>
-        </div>
-      </div>
-
-      <SectionSwitch
-        tabs={[
-          { href: '/dashboard/admin', label: 'Form Submissions', icon: ClipboardList },
-          { href: '/dashboard/admin/holidays', label: 'Holiday Planner', icon: CalendarDays, count: pendingRequests.length, active: true },
-        ]}
+      <PageHeader
+        icon={CalendarRange}
+        eyebrow="Admin"
+        title="Team Holidays"
+        description="Review requests and track the team's time off"
       />
 
       {/* Stats */}

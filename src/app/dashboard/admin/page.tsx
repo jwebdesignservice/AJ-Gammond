@@ -2,14 +2,14 @@ import { createClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import {
-  Shield, Search, ClipboardCheck, FileText, CalendarDays,
-  ClipboardList, Clock, CheckCircle2, AlertCircle,
+  Inbox, Search, ClipboardCheck, FileText,
+  Clock, CheckCircle2, AlertCircle,
 } from 'lucide-react'
 import StatusBadge from '@/components/StatusBadge'
 import { SubmissionStatus } from '@/lib/types'
 import AdminFilters from './AdminFilters'
 import StatCard from '@/components/StatCard'
-import SectionSwitch from '@/components/SectionSwitch'
+import PageHeader from '@/components/PageHeader'
 
 interface PageProps {
   searchParams: Promise<{ status?: string; search?: string; from?: string; to?: string; type?: string }>
@@ -66,14 +66,7 @@ export default async function AdminPage({ searchParams }: PageProps) {
   if (params.from) srQuery = srQuery.gte('created_at', params.from)
   if (params.to) srQuery = srQuery.lte('created_at', params.to + 'T23:59:59')
 
-  const [{ data: submissions }, { data: siteRecords }, { count: pendingHolidays }] = await Promise.all([
-    subQuery,
-    srQuery,
-    supabase
-      .from('holiday_requests')
-      .select('id', { count: 'exact', head: true })
-      .eq('status', 'pending'),
-  ])
+  const [{ data: submissions }, { data: siteRecords }] = await Promise.all([subQuery, srQuery])
 
   // Unify into a single list
   const items: UnifiedItem[] = []
@@ -130,23 +123,11 @@ export default async function AdminPage({ searchParams }: PageProps) {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center gap-3 pt-2">
-        <div className="w-10 h-10 bg-[#1B4332] rounded-[3px] flex items-center justify-center flex-shrink-0">
-          <Shield className="w-5 h-5 text-white" />
-        </div>
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Admin Dashboard</h1>
-          <p className="text-gray-500 text-sm mt-0.5">Review submissions and manage the team</p>
-        </div>
-      </div>
-
-      {/* Section switcher */}
-      <SectionSwitch
-        tabs={[
-          { href: '/dashboard/admin', label: 'Form Submissions', icon: ClipboardList, active: true },
-          { href: '/dashboard/admin/holidays', label: 'Holiday Planner', icon: CalendarDays, count: pendingHolidays ?? 0 },
-        ]}
+      <PageHeader
+        icon={Inbox}
+        eyebrow="Admin"
+        title="Review Submissions"
+        description="Checklists and site record sheets submitted by the team"
       />
 
       {/* Stats */}

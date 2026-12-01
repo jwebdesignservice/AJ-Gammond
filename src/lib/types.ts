@@ -113,6 +113,8 @@ export interface UserProfile {
   created_at: string
   /** Working days of holiday per calendar year. */
   holiday_allowance?: number
+  /** Test or non-staff accounts left out of the admin holiday planner. */
+  hide_from_holiday_planner?: boolean
 }
 
 export type HolidayStatus = 'pending' | 'approved' | 'rejected'

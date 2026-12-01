@@ -1,7 +1,7 @@
 import { createClient } from '@/lib/supabase/server'
 import Link from 'next/link'
 import { Plus, FileText, ChevronRight, ClipboardCheck, ClipboardList, Wind, LayoutDashboard, CalendarDays } from 'lucide-react'
-import SectionSwitch from '@/components/SectionSwitch'
+import PageHeader from '@/components/PageHeader'
 import StatusBadge from '@/components/StatusBadge'
 import DateFilter from '@/components/DateFilter'
 import { Submission, SiteRecord } from '@/lib/types'
@@ -110,25 +110,25 @@ export default async function DashboardPage({
 
   return (
     <div className="space-y-6 pb-8">
-      {/* Header */}
-      <div className="flex items-center gap-3 pt-2">
-        <div className="w-10 h-10 bg-[#1B4332] rounded-[3px] flex items-center justify-center flex-shrink-0">
-          <LayoutDashboard className="w-5 h-5 text-white" />
-        </div>
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">My Dashboard</h1>
-          <p className="text-gray-500 text-sm mt-0.5">
-            Submit and track your daily checklists and site record sheets
-          </p>
-        </div>
-      </div>
-
-      <SectionSwitch
-        tabs={[
-          { href: '/dashboard', label: 'My Submissions', icon: ClipboardList, active: true },
-          { href: '/dashboard/holidays', label: 'Holiday Planner', icon: CalendarDays, count: unseenHolidays ?? 0 },
-        ]}
+      <PageHeader
+        icon={LayoutDashboard}
+        title="My Dashboard"
+        description="Submit and track your daily checklists and site record sheets"
       />
+
+      {!!unseenHolidays && (
+        <Link
+          href="/dashboard/holidays"
+          className="flex items-center gap-3 rounded-[3px] border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 hover:bg-amber-100 transition-colors"
+        >
+          <CalendarDays className="w-4 h-4 flex-shrink-0 text-amber-600" />
+          <span className="flex-1">
+            Your manager has booked {unseenHolidays === 1 ? 'a holiday' : `${unseenHolidays} holidays`} for you.
+          </span>
+          <span className="font-semibold whitespace-nowrap">View</span>
+          <ChevronRight className="w-4 h-4 text-amber-600" />
+        </Link>
+      )}
 
       {/* Action Cards — even 3-up row on desktop, stacked on mobile */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
