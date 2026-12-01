@@ -5,8 +5,8 @@ import { redirect } from 'next/navigation'
 import HolidayPlanner from './HolidayPlanner'
 import StatCard from '@/components/StatCard'
 import { HolidayRequest } from '@/lib/types'
-import { Wallet, CheckCircle2, Clock, Plane, LayoutDashboard, ClipboardList, CalendarDays } from 'lucide-react'
-import SectionSwitch from '@/components/SectionSwitch'
+import { Wallet, CheckCircle2, Clock, Plane, CalendarDays } from 'lucide-react'
+import PageHeader from '@/components/PageHeader'
 
 const DEFAULT_ALLOWANCE = 28
 
@@ -32,10 +32,6 @@ export default async function HolidaysPage() {
   const thisYear = requests.filter((r) => r.start_date.startsWith(String(year)))
   const sum = (list: HolidayRequest[]) => list.reduce((total, r) => total + r.days_count, 0)
 
-  // Manager-booked holidays not yet acknowledged — already in `requests`, so
-  // no extra query needed for the badge.
-  const unseen = requests.filter((r) => r.created_by_admin && !r.acknowledged_at).length
-
   const allowance = profile?.holiday_allowance ?? DEFAULT_ALLOWANCE
   const taken = sum(thisYear.filter((r) => r.status === 'approved'))
   const awaiting = sum(thisYear.filter((r) => r.status === 'pending'))
@@ -50,23 +46,10 @@ export default async function HolidaysPage() {
 
   return (
     <div className="space-y-5 pb-10">
-      <div className="flex items-center gap-3 pt-2">
-        <div className="w-10 h-10 bg-[#1B4332] rounded-[3px] flex items-center justify-center flex-shrink-0">
-          <LayoutDashboard className="w-5 h-5 text-white" />
-        </div>
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">My Dashboard</h1>
-          <p className="text-gray-500 text-sm mt-0.5">
-            Request time off and track your remaining days for {year}
-          </p>
-        </div>
-      </div>
-
-      <SectionSwitch
-        tabs={[
-          { href: '/dashboard', label: 'My Submissions', icon: ClipboardList },
-          { href: '/dashboard/holidays', label: 'Holiday Planner', icon: CalendarDays, count: unseen, active: true },
-        ]}
+      <PageHeader
+        icon={CalendarDays}
+        title="My Holidays"
+        description={`Request time off and track your remaining days for ${year}`}
       />
 
       {/* Allowance summary */}
