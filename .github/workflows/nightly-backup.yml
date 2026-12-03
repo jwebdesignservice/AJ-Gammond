@@ -1,0 +1,113 @@
+# Nightly safety net for the Supabase free plan.
+#
+#   1. Keep-alive: runs a few small queries. Free projects are paused after
+#      about a week without database activity (e.g. over a Christmas shutdown).
+#   2. Backup: dumps roles, schema and data with the Supabase CLI, encrypts the
+#      bundle and keeps it as a workflow artifact for 14 days. This repo is
+#      public, so anyone with a GitHub account could download an unencrypted
+#      artifact. Photos in Storage are not included (Supabase's own Pro
+#      backups did not include them either).
+#   3. Keeps this schedule switched on: GitHub turns off scheduled workflows in
+#      public repos after 60 days without a commit.
+#
+# Repository secrets (Settings > Secrets and variables > Actions):
+#   SUPABASE_DB_URL    The "Session pooler" connection string from the Supabase
+#                      dashboard (Connect button), with the database password
+#                      filled in. GitHub's runners have no IPv6, so the
+#                      "Direct connection" string will not work here.
+#   BACKUP_PASSPHRASE  A long random passphrase. Keep a copy in a password
+#                      manager: without it the backups cannot be opened.
+#
+# To restore, download the artifact from a run's Summary page, then:
+#   gpg --decrypt aj-gammond-db-YYYY-MM-DD.tar.gz.gpg | tar xz
+#   psql --single-transaction --variable ON_ERROR_STOP=1 \
+#     --file roles.sql --file schema.sql \
+#     --command 'SET session_replication_role = replica' --file data.sql \
+#     --dbname "<connection string of the project to restore into>"
+# More detail: https://supabase.com/docs/guides/platform/migrating-within-supabase/backup-restore
+
+name: Nightly database backup
+
+on:
+  schedule:
+    - cron: '30 2 * * *' # 02:30 UTC every day
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+    steps:
+      - name: Check the secrets are set
+        run: |
+          missing=""
+          [ -n "$SUPABASE_DB_URL" ] || missing="$missing SUPABASE_DB_URL"
+          [ -n "$BACKUP_PASSPHRASE" ] || missing="$missing BACKUP_PASSPHRASE"
+          if [ -n "$missing" ]; then
+            echo "::error::Missing repository secret(s):$missing. See the notes at the top of .github/workflows/nightly-backup.yml."
+            exit 1
+          fi
+
+      # Real queries against the app's tables count as activity. Output is
+      # discarded because this repo's logs are public.
+      - name: Keep the Supabase project active
+        run: |
+          psql "$SUPABASE_DB_URL" -X -q -v ON_ERROR_STOP=1 -o /dev/null <<'SQL'
+          select count(*) from public.profiles;
+          select id from public.submissions order by created_at desc limit 1;
+          select id from public.site_records order by created_at desc limit 1;
+          SQL
+          echo "Database reached."
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Dump roles, schema and data
+        run: |
+          mkdir -p backup
+          supabase db dump --db-url "$SUPABASE_DB_URL" -f backup/roles.sql --role-only
+          supabase db dump --db-url "$SUPABASE_DB_URL" -f backup/schema.sql
+          supabase db dump --db-url "$SUPABASE_DB_URL" -f backup/data.sql --use-copy --data-only
+          ls -l backup
+
+      - name: Encrypt the backup
+        run: |
+          name="aj-gammond-db-$(date -u +%Y-%m-%d)"
+          tar -czf "$name.tar.gz" -C backup .
+          printf '%s' "$BACKUP_PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback \
+            --passphrase-fd 0 --symmetric --cipher-algo AES256 \
+            --output "$name.tar.gz.gpg" "$name.tar.gz"
+          rm -rf backup "$name.tar.gz"
+          ls -l "$name.tar.gz.gpg"
+          echo "BACKUP_FILE=$name.tar.gz.gpg" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.BACKUP_FILE }}
+          path: ${{ env.BACKUP_FILE }}
+          retention-days: 14
+          compression-level: 0 # already compressed and encrypted
+          if-no-files-found: error
+
+  keep-schedule-on:
+    # Separate job so it still runs when the backup fails.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Re-enable this workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/nightly-backup.yml/enable"
