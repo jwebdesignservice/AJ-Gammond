@@ -31,9 +31,13 @@ function getDateRange(filter: string): { from: string; to: string } | null {
   return null
 }
 
+// The list only needs these columns (see the queries below).
+type ChecklistRow = Pick<Submission, 'id' | 'created_at' | 'status' | 'name'>
+type SiteRecordRow = Pick<SiteRecord, 'id' | 'created_at' | 'status' | 'customer'>
+
 type CombinedEntry =
-  | { type: 'checklist'; data: Submission }
-  | { type: 'site_record'; data: SiteRecord }
+  | { type: 'checklist'; data: ChecklistRow }
+  | { type: 'site_record'; data: SiteRecordRow }
 
 export default async function DashboardPage({
   searchParams,
@@ -50,10 +54,13 @@ export default async function DashboardPage({
   const showChecklists  = type === 'all' || type === 'checklist'
   const showSiteRecords = type === 'all' || type === 'site_record'
 
+  // Only the columns the list shows. Full rows carry signatures and form data
+  // (100-250 KB each), and fetching them all on every visit used up most of
+  // the database's monthly data allowance.
   // Fetch checklists (skip if type filter excludes them)
   let checklistQuery = supabase
     .from('submissions')
-    .select('*')
+    .select('id, created_at, status, name')
     .eq('user_id', user?.id)
     .order('created_at', { ascending: false })
 
@@ -64,7 +71,7 @@ export default async function DashboardPage({
   // Fetch site records (skip if type filter excludes them)
   let siteRecordQuery = supabase
     .from('site_records')
-    .select('*')
+    .select('id, created_at, status, customer')
     .eq('user_id', user?.id)
     .order('created_at', { ascending: false })
 
@@ -89,8 +96,8 @@ export default async function DashboardPage({
 
   // Combine and sort by date
   const combined: CombinedEntry[] = [
-    ...(submissions || []).map((s: Submission) => ({ type: 'checklist' as const, data: s })),
-    ...(siteRecords || []).map((r: SiteRecord) => ({ type: 'site_record' as const, data: r })),
+    ...(submissions || []).map((s: ChecklistRow) => ({ type: 'checklist' as const, data: s })),
+    ...(siteRecords || []).map((r: SiteRecordRow) => ({ type: 'site_record' as const, data: r })),
   ].sort((a, b) =>
     new Date(b.data.created_at).getTime() - new Date(a.data.created_at).getTime()
   )
@@ -223,10 +230,10 @@ export default async function DashboardPage({
                       hour: '2-digit',
                       minute: '2-digit',
                     })}
-                    {!isChecklist && (entry.data as SiteRecord).customer
-                      ? ` · ${(entry.data as SiteRecord).customer}`
-                      : isChecklist && (entry.data as Submission).name
-                      ? ` · ${(entry.data as Submission).name}`
+                    {entry.type === 'site_record' && entry.data.customer
+                      ? ` · ${entry.data.customer}`
+                      : entry.type === 'checklist' && entry.data.name
+                      ? ` · ${entry.data.name}`
                       : ''}
                   </p>
                 </div>
