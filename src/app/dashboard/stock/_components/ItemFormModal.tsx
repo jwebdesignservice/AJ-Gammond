@@ -101,7 +101,9 @@ export default function ItemFormModal({ item, categories, locations, onClose, on
         locationId: locationId === NEW ? null : locationId || null,
         newLocation: locationId === NEW ? newLocation : '',
         minQuantity,
-        unitCost,
+        // Only the admin view shows the cost field; leaving it out keeps the
+        // saved cost as it is.
+        unitCost: isAdmin ? unitCost : undefined,
         supplier,
         notes,
         openingQuantity: editing ? undefined : opening,

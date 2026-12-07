@@ -6,17 +6,19 @@ import { Package, ClipboardCheck, History, Settings2 } from 'lucide-react'
 import { useStockAccess } from './StockAccess'
 
 const TABS = [
-  { href: '/dashboard/stock',          label: 'Items',      icon: Package,        exact: false },
-  { href: '/dashboard/stock/count',    label: 'Stock Take', icon: ClipboardCheck, exact: true },
-  { href: '/dashboard/stock/history',  label: 'History',    icon: History,        exact: true },
-  { href: '/dashboard/stock/settings', label: 'Settings',   icon: Settings2,      exact: true, adminOnly: true },
+  { path: '',          label: 'Items',      icon: Package,        exact: false },
+  { path: '/count',    label: 'Stock Take', icon: ClipboardCheck, exact: true },
+  { path: '/history',  label: 'History',    icon: History,        exact: true },
+  { path: '/settings', label: 'Settings',   icon: Settings2,      exact: true, adminOnly: true },
 ]
 
 /** Sub-navigation inside the stock counter. "Items" also covers item detail pages. */
 export default function StockNav() {
   const pathname = usePathname()
-  const { isAdmin } = useStockAccess()
-  const tabs = TABS.filter((t) => isAdmin || !('adminOnly' in t))
+  const { isAdmin, base } = useStockAccess()
+  const tabs = TABS
+    .filter((t) => isAdmin || !('adminOnly' in t))
+    .map((t) => ({ ...t, href: `${base}${t.path}` }))
   const others = tabs.filter((t) => t.exact).map((t) => t.href)
 
   return (

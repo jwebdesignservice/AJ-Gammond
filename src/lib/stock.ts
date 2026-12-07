@@ -78,8 +78,14 @@ export const MOVEMENT_LABELS: Record<StockMovementType, string> = {
   count: 'Stock take',
 }
 
-/** Where the stock counter lives. Operatives and admins share it. */
+/**
+ * The stock counter has two views of the same stock:
+ * - STOCK_BASE, the staff view everyone sees (no costs, values or admin tools),
+ *   which admins also use from the shared side of the menu;
+ * - ADMIN_STOCK_BASE, the full admin view in the admin panel.
+ */
 export const STOCK_BASE = '/dashboard/stock'
+export const ADMIN_STOCK_BASE = '/dashboard/admin/stock'
 
 const ITEM_COLUMNS =
   'id, name, sku, description, category_id, location_id, unit, quantity, min_quantity, ' +

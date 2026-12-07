@@ -1,8 +1,11 @@
+'use client'
+
 import Link from 'next/link'
 import {
   ArrowDownToLine, ArrowUpFromLine, ClipboardCheck, PackagePlus, SlidersHorizontal,
 } from 'lucide-react'
 import { MOVEMENT_LABELS, StockMovementRow, StockMovementType, formatChange, formatQty } from '@/lib/stock'
+import { useStockAccess } from './StockAccess'
 
 const ICONS: Record<StockMovementType, { icon: typeof ArrowDownToLine; className: string }> = {
   initial: { icon: PackagePlus,       className: 'bg-gray-100 text-gray-600' },
@@ -19,6 +22,8 @@ const when = (iso: string) =>
 export default function MovementList({
   movements, showItem = false,
 }: { movements: StockMovementRow[]; showItem?: boolean }) {
+  const { base } = useStockAccess()
+
   if (movements.length === 0) {
     return <p className="text-sm text-gray-500 text-center py-10">No stock movements yet.</p>
   }
@@ -36,7 +41,7 @@ export default function MovementList({
             <div className="flex-1 min-w-0">
               <div className="flex flex-wrap items-baseline gap-x-2">
                 {showItem && m.item && (
-                  <Link href={`/dashboard/stock/${m.item.id}`} className="font-semibold text-gray-900 hover:underline">
+                  <Link href={`${base}/${m.item.id}`} className="font-semibold text-gray-900 hover:underline">
                     {m.item.name}
                   </Link>
                 )}
