@@ -1,10 +1,8 @@
 import { AlertTriangle, CircleCheck, CircleSlash, Database } from 'lucide-react'
 import type { StockStatus } from '@/lib/stock'
 
-/** Shared input styling for the stock screens (compact, matches the holiday admin). */
-export const FIELD =
-  'h-10 w-full rounded-[3px] border border-gray-200 bg-white px-3 text-sm text-gray-900 placeholder-gray-400 ' +
-  'focus:outline-none focus:ring-2 focus:ring-[#1B4332] focus:border-transparent disabled:bg-gray-50 disabled:text-gray-500'
+/** Shared input styling for the stock screens; the same as the list filters elsewhere. */
+export { FIELD } from '@/components/ListFilters'
 
 export const LABEL = 'block text-xs font-semibold text-gray-600 mb-1.5'
 

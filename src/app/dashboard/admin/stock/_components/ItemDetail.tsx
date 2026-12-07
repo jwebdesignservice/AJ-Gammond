@@ -5,7 +5,7 @@ import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import {
   ArrowLeft, ArrowDownToLine, ArrowUpFromLine, SlidersHorizontal, ClipboardCheck, Pencil,
-  Archive, ArchiveRestore, Trash2, Boxes, Bell, PoundSterling, Wallet, History,
+  Archive, ArchiveRestore, Trash2, Boxes, Bell, PoundSterling, History,
 } from 'lucide-react'
 import {
   StockCategory, StockItem, StockLocation, StockMovementRow, formatMoney, formatQty, stockStatus,
@@ -66,7 +66,6 @@ export default function ItemDetail({ item, categories, locations, movements, las
     { label: 'In stock',      value: `${formatQty(item.quantity)} ${item.unit}`, icon: Boxes, tone: 'text-gray-900', bg: 'bg-gray-100' },
     { label: 'Reorder level', value: item.min_quantity === null ? 'Not set' : `${formatQty(item.min_quantity)} ${item.unit}`, icon: Bell, tone: 'text-amber-600', bg: 'bg-amber-50' },
     { label: 'Unit cost',     value: formatMoney(item.unit_cost), icon: PoundSterling, tone: 'text-gray-900', bg: 'bg-gray-100' },
-    { label: 'Stock value',   value: item.unit_cost === null ? '—' : formatMoney(item.quantity * item.unit_cost), icon: Wallet, tone: 'text-[#1B4332]', bg: 'bg-[#1B4332]/10' },
   ]
 
   return (
@@ -138,10 +137,10 @@ export default function ItemDetail({ item, categories, locations, movements, las
         <ErrorNote message={error} />
       </div>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-3 gap-3">
         {tiles.map(({ label, value, icon: Icon, tone, bg }) => (
-          <div key={label} className="bg-white shadow-sm border border-gray-100 rounded-[3px] p-3 sm:p-4 flex items-center gap-3">
-            <div className={`w-9 h-9 rounded-[3px] ${bg} flex items-center justify-center flex-shrink-0`}>
+          <div key={label} className="bg-white shadow-sm border border-gray-100 rounded-[3px] p-2.5 sm:p-4 flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-3">
+            <div className={`w-8 h-8 sm:w-9 sm:h-9 rounded-[3px] ${bg} flex items-center justify-center flex-shrink-0`}>
               <Icon className={`w-4 h-4 ${tone}`} />
             </div>
             <div className="min-w-0">
