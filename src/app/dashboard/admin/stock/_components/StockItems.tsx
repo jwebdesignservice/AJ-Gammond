@@ -4,13 +4,14 @@ import Link from 'next/link'
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import {
-  Plus, Upload, Download, Search, Package, PoundSterling, AlertTriangle, CircleSlash,
+  Plus, Upload, Download, Package, AlertTriangle, CircleSlash,
   ArrowDownToLine, ArrowUpFromLine, MoreHorizontal, Pencil, SlidersHorizontal,
-  ClipboardCheck, Archive, ArchiveRestore, Trash2, ChevronRight, MapPin, Tag, X,
+  ClipboardCheck, Archive, ArchiveRestore, Trash2, ChevronRight, MapPin, Tag,
 } from 'lucide-react'
 import {
-  StockCategory, StockItem, StockLocation, downloadCsv, formatMoney, formatQty, stockStatus,
+  StockCategory, StockItem, StockLocation, downloadCsv, formatQty, stockStatus,
 } from '@/lib/stock'
+import { FilterBar, FilterSummary, FilterTile, NoMatches, SearchField } from '@/components/ListFilters'
 import { setStockItemArchived } from '../actions'
 import ItemFormModal from './ItemFormModal'
 import MovementModal, { MovementKind } from './MovementModal'
@@ -19,7 +20,7 @@ import DeleteItemModal from './DeleteItemModal'
 import { BTN_PRIMARY, BTN_SECONDARY, FIELD, StockStatusBadge } from './ui'
 
 type StatusFilter = 'all' | 'ok' | 'low' | 'out' | 'archived'
-type SortKey = 'name' | 'qty-asc' | 'qty-desc' | 'value-desc' | 'updated'
+type SortKey = 'name' | 'qty-asc' | 'qty-desc' | 'updated'
 
 interface Props {
   items: StockItem[]
@@ -34,8 +35,6 @@ type Dialog =
   | { kind: 'delete'; item: StockItem }
   | { kind: 'import' }
   | null
-
-const value = (i: StockItem) => (i.unit_cost === null ? 0 : i.quantity * i.unit_cost)
 
 /**
  * Quantity with its unit, plus a bar against the reorder level: the bar is
@@ -168,7 +167,6 @@ export default function StockItems({ items, categories, locations }: Props) {
   const live = items.filter((i) => !i.archived)
   const stats = {
     count: live.length,
-    value: live.reduce((total, i) => total + value(i), 0),
     low: live.filter((i) => stockStatus(i) === 'low').length,
     out: live.filter((i) => stockStatus(i) === 'out').length,
   }
@@ -189,7 +187,6 @@ export default function StockItems({ items, categories, locations }: Props) {
       switch (sort) {
         case 'qty-asc': return a.quantity - b.quantity
         case 'qty-desc': return b.quantity - a.quantity
-        case 'value-desc': return value(b) - value(a)
         case 'updated': return b.updated_at.localeCompare(a.updated_at)
         default: return a.name.localeCompare(b.name)
       }
@@ -201,10 +198,10 @@ export default function StockItems({ items, categories, locations }: Props) {
   const clearFilters = () => { setSearch(''); setCategory('all'); setLocation('all'); setStatus('all') }
 
   const exportCsv = () => {
-    const headers = ['Name', 'Code', 'Category', 'Location', 'Unit', 'Quantity', 'Reorder level', 'Unit cost', 'Stock value', 'Status', 'Supplier', 'Description', 'Notes']
+    const headers = ['Name', 'Code', 'Category', 'Location', 'Unit', 'Quantity', 'Reorder level', 'Unit cost', 'Status', 'Supplier', 'Description', 'Notes']
     const rows = filtered.map((i) => [
       i.name, i.sku, categoryName.get(i.category_id ?? '') ?? '', locationName.get(i.location_id ?? '') ?? '',
-      i.unit, i.quantity, i.min_quantity ?? '', i.unit_cost ?? '', i.unit_cost === null ? '' : value(i).toFixed(2),
+      i.unit, i.quantity, i.min_quantity ?? '', i.unit_cost ?? '',
       i.archived ? 'Archived' : { ok: 'In stock', low: 'Low stock', out: 'Out of stock' }[stockStatus(i)],
       i.supplier, i.description, i.notes,
     ])
@@ -224,11 +221,10 @@ export default function StockItems({ items, categories, locations }: Props) {
     }
   }
 
-  const statTiles: { key: StatusFilter; label: string; value: string | number; icon: typeof Package; tone: string; bg: string }[] = [
-    { key: 'all', label: 'Items in stock list', value: stats.count,               icon: Package,       tone: 'text-gray-900',  bg: 'bg-gray-100' },
-    { key: 'all', label: 'Stock value',         value: formatMoney(stats.value),  icon: PoundSterling, tone: 'text-[#1B4332]', bg: 'bg-[#1B4332]/10' },
-    { key: 'low', label: 'Low stock',           value: stats.low,                 icon: AlertTriangle, tone: 'text-amber-600', bg: 'bg-amber-50' },
-    { key: 'out', label: 'Out of stock',        value: stats.out,                 icon: CircleSlash,   tone: 'text-red-600',   bg: 'bg-red-50' },
+  const statTiles: { key: StatusFilter; label: string; value: number; icon: typeof Package; tone: string; bg: string }[] = [
+    { key: 'all', label: 'Items in stock list', value: stats.count, icon: Package,       tone: 'text-gray-900',  bg: 'bg-gray-100' },
+    { key: 'low', label: 'Low stock',           value: stats.low,   icon: AlertTriangle, tone: 'text-amber-600', bg: 'bg-amber-50' },
+    { key: 'out', label: 'Out of stock',        value: stats.out,   icon: CircleSlash,   tone: 'text-red-600',   bg: 'bg-red-50' },
   ]
 
   // A render helper rather than a nested component, so React keeps the rows stable.
@@ -262,45 +258,34 @@ export default function StockItems({ items, categories, locations }: Props) {
   return (
     <div className="space-y-5">
       {/* Summary — the alert tiles double as quick filters */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-3 gap-3">
         {statTiles.map((t) => {
           const clickable = t.key !== 'all'
           const selected = clickable && status === t.key
-          const Icon = t.icon
           return (
-            <button
+            <FilterTile
               key={t.label}
-              type="button"
-              disabled={!clickable}
-              onClick={() => setStatus(selected ? 'all' : t.key)}
-              className={`text-left bg-white shadow-sm border rounded-[3px] p-3 sm:p-4 flex items-center gap-3 transition-colors ${
-                selected ? 'border-[#1B4332] ring-1 ring-[#1B4332]' : 'border-gray-100'
-              } ${clickable ? 'hover:border-gray-300 cursor-pointer' : 'cursor-default'}`}
-            >
-              <div className={`w-9 h-9 rounded-[3px] ${t.bg} flex items-center justify-center flex-shrink-0`}>
-                <Icon className={`w-4 h-4 ${t.tone}`} />
-              </div>
-              <div className="min-w-0">
-                <p className={`text-lg sm:text-xl font-bold leading-none truncate ${t.tone}`}>{t.value}</p>
-                <p className="text-[10px] font-semibold text-gray-500 uppercase tracking-wide mt-1">{t.label}</p>
-              </div>
-            </button>
+              label={t.label}
+              value={t.value}
+              icon={t.icon}
+              tone={t.tone}
+              bg={t.bg}
+              selected={selected}
+              onClick={clickable ? () => setStatus(selected ? 'all' : t.key) : undefined}
+            />
           )
         })}
       </div>
 
       {/* Toolbar */}
-      <div className="bg-white border border-gray-100 shadow-sm rounded-[3px] p-3 space-y-3">
+      <FilterBar className="space-y-3">
         <div className="flex flex-col md:flex-row gap-2">
-          <div className="relative flex-1">
-            <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              className={`${FIELD} pl-9`}
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search name, code, supplier, category…"
-            />
-          </div>
+          <SearchField
+            className="flex-1"
+            value={search}
+            onChange={setSearch}
+            placeholder="Search name, code, supplier, category…"
+          />
           <div className="flex gap-2">
             <button type="button" className={`${BTN_SECONDARY} flex-1 md:flex-none`} onClick={() => setDialog({ kind: 'import' })}>
               <Upload className="w-4 h-4" />
@@ -338,24 +323,18 @@ export default function StockItems({ items, categories, locations }: Props) {
             <option value="name">Name A–Z</option>
             <option value="qty-asc">Lowest quantity first</option>
             <option value="qty-desc">Highest quantity first</option>
-            <option value="value-desc">Highest value first</option>
             <option value="updated">Recently changed</option>
           </select>
         </div>
-      </div>
+      </FilterBar>
 
-      <div className="flex items-center justify-between text-sm text-gray-600 px-0.5">
-        <p>
-          Showing <span className="font-bold text-gray-900">{filtered.length}</span> of {status === 'archived' ? items.length - live.length : live.length}{' '}
-          {status === 'archived' ? 'archived ' : ''}item{(status === 'archived' ? items.length - live.length : live.length) === 1 ? '' : 's'}
-        </p>
-        {filtersActive && (
-          <button type="button" onClick={clearFilters} className="inline-flex items-center gap-1 text-[#1B4332] font-semibold hover:underline">
-            <X className="w-3.5 h-3.5" />
-            Clear filters
-          </button>
-        )}
-      </div>
+      <FilterSummary
+        shown={filtered.length}
+        total={status === 'archived' ? items.length - live.length : live.length}
+        noun={status === 'archived' ? 'archived item' : 'item'}
+        filtersActive={filtersActive}
+        onClear={clearFilters}
+      />
 
       {/* List */}
       {items.length === 0 ? (
@@ -379,10 +358,7 @@ export default function StockItems({ items, categories, locations }: Props) {
           </div>
         </div>
       ) : filtered.length === 0 ? (
-        <div className="card text-center py-12">
-          <Search className="w-10 h-10 text-gray-300 mx-auto mb-3" />
-          <p className="text-gray-600">No items match these filters.</p>
-        </div>
+        <NoMatches onClear={clearFilters}>No items match these filters.</NoMatches>
       ) : (
         <>
           {/* Desktop table */}
@@ -395,7 +371,6 @@ export default function StockItems({ items, categories, locations }: Props) {
                   <th className="px-4 py-2.5 text-left font-semibold w-36">Status</th>
                   <th className="px-4 py-2.5 text-right font-semibold w-36">In stock</th>
                   <th className="px-4 py-2.5 text-right font-semibold w-28">Reorder at</th>
-                  <th className="px-4 py-2.5 text-right font-semibold w-32">Value</th>
                   <th className="px-4 py-2.5 w-44"><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
@@ -457,16 +432,6 @@ export default function StockItems({ items, categories, locations }: Props) {
                           <span className="text-gray-700">
                             {formatQty(item.min_quantity)} <span className="text-xs text-gray-400">{item.unit}</span>
                           </span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3.5 align-middle text-right tabular-nums">
-                        {item.unit_cost === null ? (
-                          <span className="text-gray-300">—</span>
-                        ) : (
-                          <>
-                            <p className="font-semibold text-gray-900">{formatMoney(value(item))}</p>
-                            <p className="text-[11px] text-gray-400">{formatMoney(item.unit_cost)} each</p>
-                          </>
                         )}
                       </td>
                       <td className="px-4 py-3.5 align-middle">{quickButtons(item)}</td>
