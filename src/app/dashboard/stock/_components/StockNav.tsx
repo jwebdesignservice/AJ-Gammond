@@ -3,22 +3,25 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { Package, ClipboardCheck, History, Settings2 } from 'lucide-react'
+import { useStockAccess } from './StockAccess'
 
 const TABS = [
-  { href: '/dashboard/admin/stock',          label: 'Items',      icon: Package,        exact: false },
-  { href: '/dashboard/admin/stock/count',    label: 'Stock Take', icon: ClipboardCheck, exact: true },
-  { href: '/dashboard/admin/stock/history',  label: 'History',    icon: History,        exact: true },
-  { href: '/dashboard/admin/stock/settings', label: 'Settings',   icon: Settings2,      exact: true },
+  { href: '/dashboard/stock',          label: 'Items',      icon: Package,        exact: false },
+  { href: '/dashboard/stock/count',    label: 'Stock Take', icon: ClipboardCheck, exact: true },
+  { href: '/dashboard/stock/history',  label: 'History',    icon: History,        exact: true },
+  { href: '/dashboard/stock/settings', label: 'Settings',   icon: Settings2,      exact: true, adminOnly: true },
 ]
 
 /** Sub-navigation inside the stock counter. "Items" also covers item detail pages. */
 export default function StockNav() {
   const pathname = usePathname()
-  const others = TABS.filter((t) => t.exact).map((t) => t.href)
+  const { isAdmin } = useStockAccess()
+  const tabs = TABS.filter((t) => isAdmin || !('adminOnly' in t))
+  const others = tabs.filter((t) => t.exact).map((t) => t.href)
 
   return (
     <div className="flex items-center gap-5 sm:gap-7 border-b border-gray-200 overflow-x-auto print:hidden">
-      {TABS.map(({ href, label, icon: Icon, exact }) => {
+      {tabs.map(({ href, label, icon: Icon, exact }) => {
         const active = exact
           ? pathname === href
           : pathname.startsWith(href) && !others.some((o) => pathname.startsWith(o))

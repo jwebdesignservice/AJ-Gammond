@@ -36,7 +36,7 @@ export default function MovementList({
             <div className="flex-1 min-w-0">
               <div className="flex flex-wrap items-baseline gap-x-2">
                 {showItem && m.item && (
-                  <Link href={`/dashboard/admin/stock/${m.item.id}`} className="font-semibold text-gray-900 hover:underline">
+                  <Link href={`/dashboard/stock/${m.item.id}`} className="font-semibold text-gray-900 hover:underline">
                     {m.item.name}
                   </Link>
                 )}

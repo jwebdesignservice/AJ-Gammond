@@ -1,6 +1,6 @@
 export const dynamic = 'force-dynamic'
 
-import { requireAdminPage } from '@/lib/admin'
+import { requireStaffPage } from '@/lib/admin'
 import {
   StockMovementRow, fetchAllRows, isMissingStockTables, normaliseMovement, parseHistoryFilters,
   requestTime, stockHistoryQuery,
@@ -16,7 +16,7 @@ export default async function StockHistoryPage({
 }: {
   searchParams: Promise<{ limit?: string; type?: string; days?: string }>
 }) {
-  const { supabase } = await requireAdminPage()
+  const { supabase } = await requireStaffPage()
   const { limit: rawLimit, type, days } = await searchParams
   const limit = Math.min(Math.max(Number(rawLimit) || PAGE, PAGE), MAX_ON_SCREEN)
   const filters = parseHistoryFilters({ type, days })

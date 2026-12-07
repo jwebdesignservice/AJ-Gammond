@@ -4,12 +4,12 @@ import Link from 'next/link'
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import {
-  Plus, Upload, Download, Package, AlertTriangle, CircleSlash,
+  Plus, Upload, Download, Package, PoundSterling, AlertTriangle, CircleSlash,
   ArrowDownToLine, ArrowUpFromLine, MoreHorizontal, Pencil, SlidersHorizontal,
   ClipboardCheck, Archive, ArchiveRestore, Trash2, ChevronRight, MapPin, Tag,
 } from 'lucide-react'
 import {
-  StockCategory, StockItem, StockLocation, downloadCsv, formatQty, stockStatus,
+  StockCategory, StockItem, StockLocation, downloadCsv, formatMoney, formatQty, stockStatus,
 } from '@/lib/stock'
 import { FilterBar, FilterSummary, FilterTile, NoMatches, SearchField } from '@/components/ListFilters'
 import { setStockItemArchived } from '../actions'
@@ -18,9 +18,10 @@ import MovementModal, { MovementKind } from './MovementModal'
 import ImportModal from './ImportModal'
 import DeleteItemModal from './DeleteItemModal'
 import { BTN_PRIMARY, BTN_SECONDARY, FIELD, StockStatusBadge } from './ui'
+import { useStockAccess } from './StockAccess'
 
 type StatusFilter = 'all' | 'ok' | 'low' | 'out' | 'archived'
-type SortKey = 'name' | 'qty-asc' | 'qty-desc' | 'updated'
+type SortKey = 'name' | 'qty-asc' | 'qty-desc' | 'value-desc' | 'updated'
 
 interface Props {
   items: StockItem[]
@@ -35,6 +36,11 @@ type Dialog =
   | { kind: 'delete'; item: StockItem }
   | { kind: 'import' }
   | null
+
+type RowAction = 'adjust' | 'count' | 'edit' | 'archive' | 'restore' | 'delete'
+
+/** Stock value of one item (admins only; costs are not loaded for operatives). */
+const value = (i: StockItem) => (i.unit_cost === null ? 0 : i.quantity * i.unit_cost)
 
 /**
  * Quantity with its unit, plus a bar against the reorder level: the bar is
@@ -68,8 +74,9 @@ function RowMenu({
   item, onAction,
 }: {
   item: StockItem
-  onAction: (action: 'adjust' | 'count' | 'edit' | 'archive' | 'restore' | 'delete') => void
+  onAction: (action: RowAction) => void
 }) {
+  const { isAdmin } = useStockAccess()
   const [pos, setPos] = useState<{ top: number; right: number } | null>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
 
@@ -91,14 +98,19 @@ function RowMenu({
     setPos({ top: Math.max(8, top), right: window.innerWidth - r.right })
   }
 
-  const entries: { action: Parameters<typeof onAction>[0]; label: string; icon: typeof Pencil; danger?: boolean }[] = [
+  const entries: { action: RowAction; label: string; icon: typeof Pencil; danger?: boolean }[] = [
     { action: 'adjust', label: 'Adjust quantity', icon: SlidersHorizontal },
     { action: 'count',  label: 'Set counted quantity', icon: ClipboardCheck },
     { action: 'edit',   label: 'Edit details', icon: Pencil },
-    item.archived
-      ? { action: 'restore', label: 'Restore from archive', icon: ArchiveRestore }
-      : { action: 'archive', label: 'Archive', icon: Archive },
-    { action: 'delete', label: 'Delete…', icon: Trash2, danger: true },
+    // Archiving and deleting are for admins only.
+    ...(isAdmin
+      ? [
+          item.archived
+            ? { action: 'restore' as const, label: 'Restore from archive', icon: ArchiveRestore }
+            : { action: 'archive' as const, label: 'Archive', icon: Archive },
+          { action: 'delete' as const, label: 'Delete…', icon: Trash2, danger: true },
+        ]
+      : []),
   ]
 
   return (
@@ -123,7 +135,7 @@ function RowMenu({
             style={{ top: pos.top, right: pos.right }}
           >
             <Link
-              href={`/dashboard/admin/stock/${item.id}`}
+              href={`/dashboard/stock/${item.id}`}
               className="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50"
               role="menuitem"
             >
@@ -153,6 +165,7 @@ function RowMenu({
 
 export default function StockItems({ items, categories, locations }: Props) {
   const router = useRouter()
+  const { isAdmin } = useStockAccess()
   const [dialog, setDialog] = useState<Dialog>(null)
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState('all')
@@ -167,6 +180,7 @@ export default function StockItems({ items, categories, locations }: Props) {
   const live = items.filter((i) => !i.archived)
   const stats = {
     count: live.length,
+    value: live.reduce((total, i) => total + value(i), 0),
     low: live.filter((i) => stockStatus(i) === 'low').length,
     out: live.filter((i) => stockStatus(i) === 'out').length,
   }
@@ -187,6 +201,7 @@ export default function StockItems({ items, categories, locations }: Props) {
       switch (sort) {
         case 'qty-asc': return a.quantity - b.quantity
         case 'qty-desc': return b.quantity - a.quantity
+        case 'value-desc': return value(b) - value(a)
         case 'updated': return b.updated_at.localeCompare(a.updated_at)
         default: return a.name.localeCompare(b.name)
       }
@@ -198,17 +213,17 @@ export default function StockItems({ items, categories, locations }: Props) {
   const clearFilters = () => { setSearch(''); setCategory('all'); setLocation('all'); setStatus('all') }
 
   const exportCsv = () => {
-    const headers = ['Name', 'Code', 'Category', 'Location', 'Unit', 'Quantity', 'Reorder level', 'Unit cost', 'Status', 'Supplier', 'Description', 'Notes']
+    const headers = ['Name', 'Code', 'Category', 'Location', 'Unit', 'Quantity', 'Reorder level', 'Unit cost', 'Stock value', 'Status', 'Supplier', 'Description', 'Notes']
     const rows = filtered.map((i) => [
       i.name, i.sku, categoryName.get(i.category_id ?? '') ?? '', locationName.get(i.location_id ?? '') ?? '',
-      i.unit, i.quantity, i.min_quantity ?? '', i.unit_cost ?? '',
+      i.unit, i.quantity, i.min_quantity ?? '', i.unit_cost ?? '', i.unit_cost === null ? '' : value(i).toFixed(2),
       i.archived ? 'Archived' : { ok: 'In stock', low: 'Low stock', out: 'Out of stock' }[stockStatus(i)],
       i.supplier, i.description, i.notes,
     ])
     downloadCsv(`stock-${new Date().toISOString().slice(0, 10)}.csv`, [headers, ...rows])
   }
 
-  const onRowAction = (item: StockItem, action: 'adjust' | 'count' | 'edit' | 'archive' | 'restore' | 'delete') => {
+  const onRowAction = (item: StockItem, action: RowAction) => {
     if (action === 'adjust' || action === 'count') setDialog({ kind: 'move', item, type: action })
     if (action === 'edit') setDialog({ kind: 'edit', item })
     if (action === 'delete') setDialog({ kind: 'delete', item })
@@ -221,8 +236,12 @@ export default function StockItems({ items, categories, locations }: Props) {
     }
   }
 
-  const statTiles: { key: StatusFilter; label: string; value: number; icon: typeof Package; tone: string; bg: string }[] = [
+  const statTiles: { key: StatusFilter; label: string; value: number | string; icon: typeof Package; tone: string; bg: string }[] = [
     { key: 'all', label: 'Items in stock list', value: stats.count, icon: Package,       tone: 'text-gray-900',  bg: 'bg-gray-100' },
+    // The stock value is for admins only.
+    ...(isAdmin
+      ? [{ key: 'all' as const, label: 'Stock value', value: formatMoney(stats.value), icon: PoundSterling, tone: 'text-[#1B4332]', bg: 'bg-[#1B4332]/10' }]
+      : []),
     { key: 'low', label: 'Low stock',           value: stats.low,   icon: AlertTriangle, tone: 'text-amber-600', bg: 'bg-amber-50' },
     { key: 'out', label: 'Out of stock',        value: stats.out,   icon: CircleSlash,   tone: 'text-red-600',   bg: 'bg-red-50' },
   ]
@@ -258,7 +277,7 @@ export default function StockItems({ items, categories, locations }: Props) {
   return (
     <div className="space-y-5">
       {/* Summary — the alert tiles double as quick filters */}
-      <div className="grid grid-cols-3 gap-3">
+      <div className={`grid gap-3 ${isAdmin ? 'grid-cols-2 lg:grid-cols-4' : 'grid-cols-3'}`}>
         {statTiles.map((t) => {
           const clickable = t.key !== 'all'
           const selected = clickable && status === t.key
@@ -287,14 +306,18 @@ export default function StockItems({ items, categories, locations }: Props) {
             placeholder="Search name, code, supplier, category…"
           />
           <div className="flex gap-2">
-            <button type="button" className={`${BTN_SECONDARY} flex-1 md:flex-none`} onClick={() => setDialog({ kind: 'import' })}>
-              <Upload className="w-4 h-4" />
-              Import
-            </button>
-            <button type="button" className={`${BTN_SECONDARY} flex-1 md:flex-none`} onClick={exportCsv} disabled={filtered.length === 0}>
-              <Download className="w-4 h-4" />
-              Export
-            </button>
+            {isAdmin && (
+              <>
+                <button type="button" className={`${BTN_SECONDARY} flex-1 md:flex-none`} onClick={() => setDialog({ kind: 'import' })}>
+                  <Upload className="w-4 h-4" />
+                  Import
+                </button>
+                <button type="button" className={`${BTN_SECONDARY} flex-1 md:flex-none`} onClick={exportCsv} disabled={filtered.length === 0}>
+                  <Download className="w-4 h-4" />
+                  Export
+                </button>
+              </>
+            )}
             <button type="button" className={`${BTN_PRIMARY} flex-1 md:flex-none`} onClick={() => setDialog({ kind: 'add' })}>
               <Plus className="w-4 h-4" />
               Add item
@@ -317,12 +340,13 @@ export default function StockItems({ items, categories, locations }: Props) {
             <option value="ok">In stock</option>
             <option value="low">Low stock</option>
             <option value="out">Out of stock</option>
-            <option value="archived">Archived</option>
+            {isAdmin && <option value="archived">Archived</option>}
           </select>
           <select className={FIELD} value={sort} onChange={(e) => setSort(e.target.value as SortKey)} aria-label="Sort">
             <option value="name">Name A–Z</option>
             <option value="qty-asc">Lowest quantity first</option>
             <option value="qty-desc">Highest quantity first</option>
+            {isAdmin && <option value="value-desc">Highest value first</option>}
             <option value="updated">Recently changed</option>
           </select>
         </div>
@@ -344,17 +368,21 @@ export default function StockItems({ items, categories, locations }: Props) {
           </div>
           <h3 className="font-semibold text-gray-900 mb-1">No stock items yet</h3>
           <p className="text-gray-500 text-sm mb-6 max-w-sm mx-auto">
-            Add your products one at a time, or import them all at once from a spreadsheet.
+            {isAdmin
+              ? 'Add your products one at a time, or import them all at once from a spreadsheet.'
+              : 'Add the products you hold, one at a time.'}
           </p>
           <div className="flex flex-wrap justify-center gap-2">
             <button type="button" className={BTN_PRIMARY} onClick={() => setDialog({ kind: 'add' })}>
               <Plus className="w-4 h-4" />
               Add your first item
             </button>
-            <button type="button" className={BTN_SECONDARY} onClick={() => setDialog({ kind: 'import' })}>
-              <Upload className="w-4 h-4" />
-              Import from spreadsheet
-            </button>
+            {isAdmin && (
+              <button type="button" className={BTN_SECONDARY} onClick={() => setDialog({ kind: 'import' })}>
+                <Upload className="w-4 h-4" />
+                Import from spreadsheet
+              </button>
+            )}
           </div>
         </div>
       ) : filtered.length === 0 ? (
@@ -371,6 +399,7 @@ export default function StockItems({ items, categories, locations }: Props) {
                   <th className="px-4 py-2.5 text-left font-semibold w-36">Status</th>
                   <th className="px-4 py-2.5 text-right font-semibold w-36">In stock</th>
                   <th className="px-4 py-2.5 text-right font-semibold w-28">Reorder at</th>
+                  {isAdmin && <th className="px-4 py-2.5 text-right font-semibold w-32">Value</th>}
                   <th className="px-4 py-2.5 w-44"><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
@@ -382,7 +411,7 @@ export default function StockItems({ items, categories, locations }: Props) {
                     <tr key={item.id} className={`hover:bg-gray-50/70 transition-colors ${item.archived ? 'opacity-60' : ''}`}>
                       <td className="px-4 py-3.5 align-middle">
                         <Link
-                          href={`/dashboard/admin/stock/${item.id}`}
+                          href={`/dashboard/stock/${item.id}`}
                           className="font-semibold text-gray-900 hover:text-[#1B4332] hover:underline"
                         >
                           {item.name}
@@ -434,6 +463,18 @@ export default function StockItems({ items, categories, locations }: Props) {
                           </span>
                         )}
                       </td>
+                      {isAdmin && (
+                        <td className="px-4 py-3.5 align-middle text-right tabular-nums">
+                          {item.unit_cost === null ? (
+                            <span className="text-gray-300">—</span>
+                          ) : (
+                            <>
+                              <p className="font-semibold text-gray-900">{formatMoney(value(item))}</p>
+                              <p className="text-[11px] text-gray-400">{formatMoney(item.unit_cost)} each</p>
+                            </>
+                          )}
+                        </td>
+                      )}
                       <td className="px-4 py-3.5 align-middle">{quickButtons(item)}</td>
                     </tr>
                   )
@@ -449,7 +490,7 @@ export default function StockItems({ items, categories, locations }: Props) {
               return (
                 <div key={item.id} className={`bg-white border border-gray-100 shadow-sm rounded-[3px] p-4 ${item.archived ? 'opacity-60' : ''}`}>
                   <div className="flex items-start justify-between gap-3">
-                    <Link href={`/dashboard/admin/stock/${item.id}`} className="min-w-0">
+                    <Link href={`/dashboard/stock/${item.id}`} className="min-w-0">
                       <p className="font-semibold text-gray-900 leading-snug">{item.name}</p>
                       {item.sku && <p className="text-xs text-gray-500">{item.sku}</p>}
                     </Link>

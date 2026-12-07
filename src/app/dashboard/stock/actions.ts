@@ -10,11 +10,16 @@ import {
 
 type Result = { error?: string }
 
-/** Every action re-checks the caller is an admin. RLS enforces it too; this gives a clear message. */
-async function requireAdmin() {
+/**
+ * Every action re-checks who is asking. Operatives (any signed-in member of
+ * staff) can view, add and edit items and change stock; costs, archiving,
+ * deleting, import, export and categories / locations are for admins only.
+ * RLS enforces the same rules; these checks give a clear message.
+ */
+async function requireStaff() {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return { supabase, userId: null, error: 'You are not signed in.' }
+  if (!user) return { supabase, userId: null, isAdmin: false, error: 'You are not signed in.' }
 
   const { data: profile } = await supabase
     .from('profiles')
@@ -22,10 +27,26 @@ async function requireAdmin() {
     .eq('id', user.id)
     .single()
 
-  if (profile?.role !== 'admin') {
-    return { supabase, userId: null, error: 'Only an administrator can manage stock.' }
+  if (!profile) return { supabase, userId: null, isAdmin: false, error: 'Your account has no staff profile.' }
+  return { supabase, userId: user.id, isAdmin: profile.role === 'admin', error: null as string | null }
+}
+
+async function requireAdmin() {
+  const staff = await requireStaff()
+  if (staff.error || !staff.isAdmin) {
+    return { ...staff, userId: null, error: staff.error ?? 'Only an administrator can do that.' }
   }
-  return { supabase, userId: user.id, error: null as string | null }
+  return staff
+}
+
+/** Saves an item's unit cost in the admin-only cost table (none = no row). */
+async function saveUnitCost(supabase: SupabaseClient, itemId: string, unitCost: number | null) {
+  const { error } = unitCost === null
+    ? await supabase.from('stock_item_costs').delete().eq('item_id', itemId)
+    : await supabase
+        .from('stock_item_costs')
+        .upsert({ item_id: itemId, unit_cost: unitCost, updated_at: new Date().toISOString() })
+  return error
 }
 
 /** Refreshes every stock screen and the sidebar's low-stock badge. */
@@ -41,7 +62,7 @@ function friendly(error: { code?: string; message: string }, what = 'item') {
       : `There is already a ${what} with that name.`
   }
   if (error.code === '42P01' || error.code === 'PGRST205' || error.code === 'PGRST202') {
-    return 'The stock tables have not been set up yet. Run migration 007_stock_counter.sql in Supabase first.'
+    return 'The stock tables are not set up yet. Run the stock migrations (007 and 008) in Supabase first.'
   }
   return error.message
 }
@@ -118,9 +139,12 @@ export interface ItemInput {
   openingQuantity?: string
 }
 
-export async function saveStockItem(input: ItemInput): Promise<Result & { id?: string }> {
-  const { supabase, userId, error: authError } = await requireAdmin()
+export async function saveStockItem(input: ItemInput): Promise<Result & { id?: string; warning?: string }> {
+  const { supabase, userId, isAdmin, error: authError } = await requireStaff()
   if (authError || !userId) return { error: authError ?? 'Not authorised.' }
+  if (!isAdmin && (clean(input.newCategory) || clean(input.newLocation))) {
+    return { error: 'Only an administrator can add new categories or locations. Pick an existing one.' }
+  }
 
   const name = clean(input.name)
   if (!name) return { error: 'Please give the item a name.' }
@@ -129,8 +153,9 @@ export async function saveStockItem(input: ItemInput): Promise<Result & { id?: s
 
   const min = parseAmount(input.minQuantity, 'Reorder level')
   if (min.error) return { error: min.error }
-  const cost = parseAmount(input.unitCost, 'Unit cost')
-  if (cost.error) return { error: cost.error }
+  // Only admins see or set the unit cost; an operative's edit leaves it alone.
+  const cost = isAdmin ? parseAmount(input.unitCost, 'Unit cost') : { value: null }
+  if ('error' in cost && cost.error) return { error: cost.error }
 
   const category = clean(input.newCategory)
     ? await resolveLookup(supabase, 'stock_categories', input.newCategory ?? null)
@@ -150,7 +175,6 @@ export async function saveStockItem(input: ItemInput): Promise<Result & { id?: s
     category_id: category.id,
     location_id: location.id,
     min_quantity: min.value,
-    unit_cost: cost.value,
     supplier: clean(input.supplier),
     notes: clean(input.notes),
   }
@@ -159,6 +183,10 @@ export async function saveStockItem(input: ItemInput): Promise<Result & { id?: s
   if (input.id) {
     const { error } = await supabase.from('stock_items').update(fields).eq('id', input.id)
     if (error) return { error: friendly(error) }
+    if (isAdmin) {
+      const costError = await saveUnitCost(supabase, input.id, cost.value)
+      if (costError) return { error: friendly(costError) }
+    }
     refresh()
     return { id: input.id }
   }
@@ -167,27 +195,37 @@ export async function saveStockItem(input: ItemInput): Promise<Result & { id?: s
   if (opening.error) return { error: opening.error }
   const quantity = opening.value ?? 0
 
+  // New items start at zero; the opening stock is then recorded as a stock
+  // movement, so it appears in the history like every other change.
   const { data: created, error } = await supabase
     .from('stock_items')
-    .insert({ ...fields, quantity, created_by: userId })
+    .insert({ ...fields, quantity: 0, created_by: userId })
     .select('id')
     .single()
   if (error) return { error: friendly(error) }
 
+  const warnings: string[] = []
+  if (isAdmin && cost.value !== null) {
+    const costError = await saveUnitCost(supabase, created.id, cost.value)
+    if (costError) warnings.push(`its unit cost (${costError.message})`)
+  }
   if (quantity > 0) {
-    const { error: historyError } = await supabase.from('stock_movements').insert({
-      item_id: created.id,
-      type: 'initial',
-      change: quantity,
-      quantity_after: quantity,
-      note: 'Opening stock',
-      created_by: userId,
+    const { error: openingError } = await supabase.rpc('record_stock_movement', {
+      p_item_id: created.id,
+      p_type: 'initial',
+      p_quantity: quantity,
+      p_note: 'Opening stock',
     })
-    if (historyError) console.error('Could not record opening stock:', historyError.message)
+    if (openingError) warnings.push(`its opening stock (${openingError.message})`)
   }
 
   refresh()
-  return { id: created.id }
+  return {
+    id: created.id,
+    warning: warnings.length
+      ? `The item was added, but ${warnings.join(' and ')} could not be saved. Open the item to set it again.`
+      : undefined,
+  }
 }
 
 export async function recordStockMovement(
@@ -197,7 +235,7 @@ export async function recordStockMovement(
   note: string,
   reference: string
 ): Promise<Result> {
-  const { supabase, userId, error: authError } = await requireAdmin()
+  const { supabase, userId, error: authError } = await requireStaff()
   if (authError || !userId) return { error: authError ?? 'Not authorised.' }
 
   const raw = String(quantity).trim()
@@ -248,7 +286,7 @@ export async function applyStockTake(
   note: string,
   counts: { itemId: string; counted: string | number }[]
 ): Promise<Result & { counted?: number; changed?: number }> {
-  const { supabase, userId, error: authError } = await requireAdmin()
+  const { supabase, userId, error: authError } = await requireStaff()
   if (authError || !userId) return { error: authError ?? 'Not authorised.' }
 
   const entries: { item_id: string; counted: number }[] = []
@@ -336,6 +374,7 @@ export async function importStockItems(
   const locationCache = new Map<string, string>()
   const skipped: { row: number; reason: string }[] = []
   const toInsert: Record<string, unknown>[] = []
+  const costs: { item_id: string; unit_cost: number }[] = []
 
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i]
@@ -363,7 +402,11 @@ export async function importStockItems(
     if (location.error) return { error: location.error }
 
     if (sku) takenSkus.add(sku.toLowerCase())
+    // The id is set here so each row's cost can be saved against it.
+    const id = crypto.randomUUID()
+    if (cost.value !== null) costs.push({ item_id: id, unit_cost: cost.value })
     toInsert.push({
+      id,
       name,
       sku,
       description: clean(row.description),
@@ -372,7 +415,6 @@ export async function importStockItems(
       location_id: location.id,
       quantity: qty.value ?? 0,
       min_quantity: min.value,
-      unit_cost: cost.value,
       supplier: clean(row.supplier),
       notes: clean(row.notes),
       created_by: userId,
@@ -400,6 +442,10 @@ export async function importStockItems(
   if (openings.length) {
     const { error: historyError } = await supabase.from('stock_movements').insert(openings)
     if (historyError) console.error('Could not record imported opening stock:', historyError.message)
+  }
+  if (costs.length) {
+    const { error: costError } = await supabase.from('stock_item_costs').insert(costs)
+    if (costError) return { error: `The items were imported, but their unit costs could not be saved: ${costError.message}` }
   }
 
   refresh()
