@@ -49,6 +49,35 @@ body {
   border-radius: 3px;
 }
 
+/* Sidebar menu scrollbar: a slim rounded bar in the brand greens instead of
+   the browser's grey one. Chrome, Edge and Safari use the ::-webkit-scrollbar
+   rules (no arrow buttons); Firefox, which lacks them, gets the same colours
+   from scrollbar-color. Setting scrollbar-color for Chrome too would bring
+   back its arrow buttons, hence the @supports. */
+.sidebar-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.sidebar-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.sidebar-scroll::-webkit-scrollbar-thumb {
+  background: var(--primary-light);
+  border-radius: 9999px;
+}
+
+.sidebar-scroll::-webkit-scrollbar-thumb:hover {
+  background: #40916C;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  .sidebar-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: var(--primary-light) transparent;
+  }
+}
+
 /* Global override — force 3px border radius on all rounded elements */
 [class*="rounded"] {
   border-radius: 3px !important;

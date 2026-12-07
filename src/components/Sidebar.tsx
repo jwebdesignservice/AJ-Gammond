@@ -37,7 +37,7 @@ interface NavLink {
 interface NavSection {
   title?: string
   links: NavLink[]
-  /** Admin-only pages: drawn on their own tinted panel so it is obvious. */
+  /** Admin-only pages: drawn on their own lighter-green panel so it is obvious. */
   admin?: boolean
 }
 
@@ -159,20 +159,20 @@ function NavContent({
   sections, pathname, onNavigate,
 }: { sections: NavSection[]; pathname: string; onNavigate?: () => void }) {
   return (
-    <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5" aria-label="Main">
+    <nav className="sidebar-scroll flex-1 overflow-y-auto px-3 py-4 space-y-5" aria-label="Main">
       {sections.map((section, i) => (
         <div
           key={section.title ?? i}
           className={
             section.admin
-              ? '-mx-1 px-1 pt-2.5 pb-1 rounded-[3px] bg-amber-400/[0.12] ring-1 ring-inset ring-amber-400/35'
+              ? '-mx-1 px-1 pt-2.5 pb-1 rounded-[3px] bg-[#2D6A4F]/55 ring-1 ring-inset ring-white/10'
               : undefined
           }
         >
           {section.title && (
             <p
               className={`flex items-center gap-1.5 px-3 pb-1.5 text-[10px] font-bold uppercase tracking-widest ${
-                section.admin ? 'text-amber-300' : 'text-white/40'
+                section.admin ? 'text-green-200' : 'text-white/40'
               }`}
             >
               {section.admin && <ShieldCheck className="w-3 h-3" aria-hidden />}
