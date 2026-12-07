@@ -26,7 +26,9 @@ export default function ServiceWorkerRegister() {
 
     const onLoad = () => {
       navigator.serviceWorker
-        .register('/sw.js', { scope: '/' })
+        // Always check the network for a newer sw.js, so fixes reach phones
+        // on their next visit.
+        .register('/sw.js', { scope: '/', updateViaCache: 'none' })
         .catch((err) => console.error('Service worker registration failed:', err))
     }
 

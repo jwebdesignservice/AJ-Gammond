@@ -1,6 +1,14 @@
-// AJ Gammond service worker — installability + safe offline fallback.
-// Bump CACHE_VERSION to force clients to refresh the precache.
-const CACHE_VERSION = 'ajg-v1'
+// AJ Gammond service worker: makes the app installable and shows an offline
+// page when there is no signal.
+//
+// It only ever stores the offline page, the app icons and Next.js build files
+// (/_next/static/, whose names change with every release). Pages and the page
+// data the app fetches as you move around it are never stored: they belong to
+// whoever is signed in and must always be current.
+//
+// Bump CACHE_VERSION to clear what devices have stored. ajg-v1 also stored
+// page data, so v2 removes it.
+const CACHE_VERSION = 'ajg-v2'
 const PRECACHE = [
   '/offline.html',
   '/icon-192.png',
@@ -26,17 +34,22 @@ self.addEventListener('activate', (event) => {
   )
 })
 
+/** Files that are safe to keep: they are the same for everyone. */
+function isStoredAsset(url) {
+  return url.pathname.startsWith('/_next/static/') || PRECACHE.includes(url.pathname)
+}
+
 self.addEventListener('fetch', (event) => {
   const { request } = event
   const url = new URL(request.url)
 
-  // Only handle same-origin GET requests. Leave API routes, auth, and
-  // cross-origin calls (e.g. Supabase) completely untouched.
+  // Only same-origin GETs. Supabase, form posts and server actions go
+  // straight to the network.
   if (request.method !== 'GET') return
   if (url.origin !== self.location.origin) return
-  if (url.pathname.startsWith('/api/')) return
 
-  // Page navigations: network-first, fall back to a cached offline page.
+  // Opening a page: always from the network, with the offline page as the
+  // fallback. Nothing is stored.
   if (request.mode === 'navigate') {
     event.respondWith(
       fetch(request).catch(() => caches.match('/offline.html'))
@@ -44,7 +57,12 @@ self.addEventListener('fetch', (event) => {
     return
   }
 
-  // Static assets: stale-while-revalidate for speed, but never block on cache.
+  // Everything else that is not a build file or icon (page data, API routes,
+  // images, the manifest) is left to the browser.
+  if (!isStoredAsset(url)) return
+
+  // Build files and icons: answer from storage when we have them, and refresh
+  // the stored copy in the background.
   event.respondWith(
     caches.match(request).then((cached) => {
       const network = fetch(request)
