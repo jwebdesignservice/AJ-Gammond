@@ -5,7 +5,7 @@ import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import {
   ArrowLeft, ArrowDownToLine, ArrowUpFromLine, SlidersHorizontal, ClipboardCheck, Pencil,
-  Archive, ArchiveRestore, Trash2, Boxes, Bell, PoundSterling, History,
+  Archive, ArchiveRestore, Trash2, Boxes, Bell, PoundSterling, Wallet, History,
 } from 'lucide-react'
 import {
   StockCategory, StockItem, StockLocation, StockMovementRow, formatMoney, formatQty, stockStatus,
@@ -16,6 +16,7 @@ import MovementModal, { MovementKind } from './MovementModal'
 import DeleteItemModal from './DeleteItemModal'
 import MovementList from './MovementList'
 import { BTN_PRIMARY, BTN_SECONDARY, ErrorNote, StockStatusBadge } from './ui'
+import { useStockAccess } from './StockAccess'
 
 interface Props {
   item: StockItem
@@ -32,6 +33,7 @@ const date = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: '
 
 export default function ItemDetail({ item, categories, locations, movements, last30 }: Props) {
   const router = useRouter()
+  const { isAdmin } = useStockAccess()
   const [dialog, setDialog] = useState<Dialog>(null)
   const [error, setError] = useState('')
   const [pending, startTransition] = useTransition()
@@ -65,12 +67,18 @@ export default function ItemDetail({ item, categories, locations, movements, las
   const tiles = [
     { label: 'In stock',      value: `${formatQty(item.quantity)} ${item.unit}`, icon: Boxes, tone: 'text-gray-900', bg: 'bg-gray-100' },
     { label: 'Reorder level', value: item.min_quantity === null ? 'Not set' : `${formatQty(item.min_quantity)} ${item.unit}`, icon: Bell, tone: 'text-amber-600', bg: 'bg-amber-50' },
-    { label: 'Unit cost',     value: formatMoney(item.unit_cost), icon: PoundSterling, tone: 'text-gray-900', bg: 'bg-gray-100' },
+    // Costs are for admins only (operatives' pages never load them).
+    ...(isAdmin
+      ? [
+          { label: 'Unit cost',   value: formatMoney(item.unit_cost), icon: PoundSterling, tone: 'text-gray-900', bg: 'bg-gray-100' },
+          { label: 'Stock value', value: item.unit_cost === null ? '—' : formatMoney(item.quantity * item.unit_cost), icon: Wallet, tone: 'text-[#1B4332]', bg: 'bg-[#1B4332]/10' },
+        ]
+      : []),
   ]
 
   return (
     <div className="space-y-5">
-      <Link href="/dashboard/admin/stock" className="inline-flex items-center gap-1.5 text-sm font-semibold text-gray-500 hover:text-gray-900">
+      <Link href="/dashboard/stock" className="inline-flex items-center gap-1.5 text-sm font-semibold text-gray-500 hover:text-gray-900">
         <ArrowLeft className="w-4 h-4" />
         All items
       </Link>
@@ -96,18 +104,22 @@ export default function ItemDetail({ item, categories, locations, movements, las
               <Pencil className="w-4 h-4" />
               Edit
             </button>
-            <button type="button" className={BTN_SECONDARY} onClick={toggleArchive} disabled={pending}>
-              {item.archived ? <ArchiveRestore className="w-4 h-4" /> : <Archive className="w-4 h-4" />}
-              {item.archived ? 'Restore' : 'Archive'}
-            </button>
-            <button
-              type="button"
-              className={`${BTN_SECONDARY} text-red-600 hover:bg-red-50 hover:border-red-200`}
-              onClick={() => setDialog({ kind: 'delete' })}
-            >
-              <Trash2 className="w-4 h-4" />
-              Delete
-            </button>
+            {isAdmin && (
+              <>
+                <button type="button" className={BTN_SECONDARY} onClick={toggleArchive} disabled={pending}>
+                  {item.archived ? <ArchiveRestore className="w-4 h-4" /> : <Archive className="w-4 h-4" />}
+                  {item.archived ? 'Restore' : 'Archive'}
+                </button>
+                <button
+                  type="button"
+                  className={`${BTN_SECONDARY} text-red-600 hover:bg-red-50 hover:border-red-200`}
+                  onClick={() => setDialog({ kind: 'delete' })}
+                >
+                  <Trash2 className="w-4 h-4" />
+                  Delete
+                </button>
+              </>
+            )}
           </div>
         </div>
 
@@ -137,7 +149,7 @@ export default function ItemDetail({ item, categories, locations, movements, las
         <ErrorNote message={error} />
       </div>
 
-      <div className="grid grid-cols-3 gap-3">
+      <div className={`grid gap-3 ${isAdmin ? 'grid-cols-2 lg:grid-cols-4' : 'grid-cols-2'}`}>
         {tiles.map(({ label, value, icon: Icon, tone, bg }) => (
           <div key={label} className="bg-white shadow-sm border border-gray-100 rounded-[3px] p-2.5 sm:p-4 flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-3">
             <div className={`w-8 h-8 sm:w-9 sm:h-9 rounded-[3px] ${bg} flex items-center justify-center flex-shrink-0`}>
@@ -193,7 +205,7 @@ export default function ItemDetail({ item, categories, locations, movements, las
         <MovementModal item={item} initialKind={dialog.type} onClose={() => setDialog(null)} />
       )}
       {dialog?.kind === 'delete' && (
-        <DeleteItemModal item={item} onClose={() => setDialog(null)} redirectTo="/dashboard/admin/stock" />
+        <DeleteItemModal item={item} onClose={() => setDialog(null)} redirectTo="/dashboard/stock" />
       )}
     </div>
   )

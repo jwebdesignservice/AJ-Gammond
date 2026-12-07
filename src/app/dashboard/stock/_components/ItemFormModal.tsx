@@ -7,6 +7,7 @@ import { COMMON_UNITS, StockCategory, StockItem, StockLocation, formatQty } from
 import { saveStockItem } from '../actions'
 import Modal from './Modal'
 import { BTN_PRIMARY, BTN_SECONDARY, ErrorNote, FIELD, LABEL } from './ui'
+import { useStockAccess } from './StockAccess'
 
 const NEW = '__new__'
 const OTHER_UNIT = '__other__'
@@ -21,9 +22,12 @@ interface Props {
   onSaved?: (id: string) => void
 }
 
-/** A select of existing options with a "New…" choice that reveals a text box. */
+/**
+ * A select of existing options. Admins also get a "New…" choice that reveals
+ * a text box; categories and locations are otherwise managed in Settings.
+ */
 function LookupField({
-  label, value, onChange, newValue, onNewChange, options, placeholder,
+  label, value, onChange, newValue, onNewChange, options, placeholder, allowNew,
 }: {
   label: string
   value: string
@@ -32,6 +36,7 @@ function LookupField({
   onNewChange: (v: string) => void
   options: { id: string; name: string }[]
   placeholder: string
+  allowNew: boolean
 }) {
   return (
     <div>
@@ -41,7 +46,7 @@ function LookupField({
         {options.map((o) => (
           <option key={o.id} value={o.id}>{o.name}</option>
         ))}
-        <option value={NEW}>＋ New {label.toLowerCase()}…</option>
+        {allowNew && <option value={NEW}>＋ New {label.toLowerCase()}…</option>}
       </select>
       {value === NEW && (
         <input
@@ -58,6 +63,7 @@ function LookupField({
 
 export default function ItemFormModal({ item, categories, locations, onClose, onSaved }: Props) {
   const router = useRouter()
+  const { isAdmin } = useStockAccess()
   const editing = !!item
   const [pending, startTransition] = useTransition()
   const [error, setError] = useState('')
@@ -104,6 +110,7 @@ export default function ItemFormModal({ item, categories, locations, onClose, on
         setError(result.error)
         return
       }
+      if (result.warning) alert(result.warning)
       router.refresh()
       onSaved?.(result.id!)
       onClose()
@@ -154,6 +161,7 @@ export default function ItemFormModal({ item, categories, locations, onClose, on
             onNewChange={setNewCategory}
             options={categories}
             placeholder="e.g. Cutting parts"
+            allowNew={isAdmin}
           />
           <LookupField
             label="Location"
@@ -163,10 +171,11 @@ export default function ItemFormModal({ item, categories, locations, onClose, on
             onNewChange={setNewLocation}
             options={locations}
             placeholder="e.g. Yard container 2"
+            allowNew={isAdmin}
           />
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+        <div className={`grid grid-cols-2 gap-4 ${isAdmin ? 'sm:grid-cols-4' : 'sm:grid-cols-3'}`}>
           <div>
             <label className={LABEL}>Counted in</label>
             <select
@@ -218,16 +227,18 @@ export default function ItemFormModal({ item, categories, locations, onClose, on
               placeholder="No alert"
             />
           </div>
-          <div>
-            <label className={LABEL}>Unit cost (£)</label>
-            <input
-              className={FIELD}
-              value={unitCost}
-              onChange={(e) => setUnitCost(e.target.value)}
-              inputMode="decimal"
-              placeholder="Optional"
-            />
-          </div>
+          {isAdmin && (
+            <div>
+              <label className={LABEL}>Unit cost (£)</label>
+              <input
+                className={FIELD}
+                value={unitCost}
+                onChange={(e) => setUnitCost(e.target.value)}
+                inputMode="decimal"
+                placeholder="Optional"
+              />
+            </div>
+          )}
         </div>
         {editing && (
           <p className="-mt-2 text-xs text-gray-500">

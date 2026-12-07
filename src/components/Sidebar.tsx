@@ -19,7 +19,7 @@ interface Props {
   pendingSubmissions?: number
   /** Admin only: holiday requests waiting for a decision. */
   pendingHolidayRequests?: number
-  /** Admin only: stock items at or below their reorder level. */
+  /** Stock items at or below their reorder level. */
   lowStock?: number
 }
 
@@ -83,6 +83,21 @@ function buildSections({
     },
   ]
 
+  const stockLink: NavLink = {
+    href: '/dashboard/stock',
+    label: 'Stock Counter',
+    icon: Boxes,
+    match: startsWith('/dashboard/stock'),
+    badge: lowStock,
+    badgeTone: 'amber',
+  }
+
+  // Operatives get the stock counter in their own section; admins have it
+  // under Admin with their other management pages.
+  if (user && user.role !== 'admin') {
+    sections.push({ title: 'Stock', links: [stockLink] })
+  }
+
   if (user?.role === 'admin') {
     sections.push({
       title: 'Admin',
@@ -106,14 +121,7 @@ function buildSections({
           badge: pendingHolidayRequests,
           badgeTone: 'amber',
         },
-        {
-          href: '/dashboard/admin/stock',
-          label: 'Stock Counter',
-          icon: Boxes,
-          match: startsWith('/dashboard/admin/stock'),
-          badge: lowStock,
-          badgeTone: 'amber',
-        },
+        stockLink,
       ],
     })
   }
@@ -254,8 +262,9 @@ export default function Sidebar(props: Props) {
   const close = () => setOpen(false)
   const attention =
     (props.unseenHolidays ?? 0) +
+    (props.lowStock ?? 0) +
     (props.user?.role === 'admin'
-      ? (props.pendingSubmissions ?? 0) + (props.pendingHolidayRequests ?? 0) + (props.lowStock ?? 0)
+      ? (props.pendingSubmissions ?? 0) + (props.pendingHolidayRequests ?? 0)
       : 0)
 
   return (

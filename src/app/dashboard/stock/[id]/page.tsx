@@ -1,20 +1,20 @@
 export const dynamic = 'force-dynamic'
 
 import { notFound } from 'next/navigation'
-import { requireAdminPage } from '@/lib/admin'
+import { requireStaffPage } from '@/lib/admin'
 import {
   StockCategory, StockLocation, StockMovementRow, isMissingStockTables, normaliseItem, normaliseMovement,
-  windowStart,
+  stockItemColumns, windowStart,
 } from '@/lib/stock'
 import ItemDetail from '../_components/ItemDetail'
 import { SetupNotice } from '../_components/ui'
 
 export default async function StockItemPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  const { supabase } = await requireAdminPage()
+  const { supabase, isAdmin } = await requireStaffPage()
 
   const [item, categories, locations, movements] = await Promise.all([
-    supabase.from('stock_items').select('*').eq('id', id).maybeSingle(),
+    supabase.from('stock_items').select(stockItemColumns(isAdmin)).eq('id', id).maybeSingle(),
     supabase.from('stock_categories').select('*').order('name'),
     supabase.from('stock_locations').select('*').order('name'),
     supabase
@@ -40,7 +40,7 @@ export default async function StockItemPage({ params }: { params: Promise<{ id: 
 
   return (
     <ItemDetail
-      item={normaliseItem(item.data)}
+      item={normaliseItem(item.data as unknown as Record<string, unknown>)}
       categories={(categories.data ?? []) as StockCategory[]}
       locations={(locations.data ?? []) as StockLocation[]}
       movements={history}

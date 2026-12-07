@@ -25,6 +25,7 @@ export interface StockItem {
   unit: string
   quantity: number
   min_quantity: number | null
+  /** Admins only: kept in stock_item_costs, which operatives cannot read. Always null for them. */
   unit_cost: number | null
   supplier: string | null
   notes: string | null
@@ -77,14 +78,33 @@ export const MOVEMENT_LABELS: Record<StockMovementType, string> = {
   count: 'Stock take',
 }
 
+/** Where the stock counter lives. Operatives and admins share it. */
+export const STOCK_BASE = '/dashboard/stock'
+
+const ITEM_COLUMNS =
+  'id, name, sku, description, category_id, location_id, unit, quantity, min_quantity, ' +
+  'supplier, notes, archived, created_by, created_at, updated_at'
+
+/**
+ * Columns to read for stock items. Admins also get the unit cost, from the
+ * admin-only stock_item_costs table; operatives never ask for it.
+ */
+export function stockItemColumns(isAdmin: boolean) {
+  return isAdmin ? `${ITEM_COLUMNS}, cost:stock_item_costs(unit_cost)` : ITEM_COLUMNS
+}
+
 /** Postgres numeric can arrive as a string; normalise everything to numbers. */
 export function normaliseItem(row: Record<string, unknown>): StockItem {
   const num = (v: unknown) => (v === null || v === undefined || v === '' ? null : Number(v))
+  // The joined cost comes back as one object (or a one-item list on older APIs).
+  const joined = Array.isArray(row.cost) ? row.cost[0] : row.cost
+  const { cost: _cost, ...rest } = row
+  void _cost
   return {
-    ...(row as unknown as StockItem),
+    ...(rest as unknown as StockItem),
     quantity: Number(row.quantity ?? 0),
     min_quantity: num(row.min_quantity),
-    unit_cost: num(row.unit_cost),
+    unit_cost: num((joined as { unit_cost?: unknown } | null | undefined)?.unit_cost),
   }
 }
 

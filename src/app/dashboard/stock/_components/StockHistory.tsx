@@ -10,8 +10,9 @@ import {
 import { exportStockHistory } from '../actions'
 import MovementList from './MovementList'
 import { BTN_SECONDARY, ErrorNote, FIELD } from './ui'
+import { useStockAccess } from './StockAccess'
 
-const BASE = '/dashboard/admin/stock/history'
+const BASE = '/dashboard/stock/history'
 
 interface Props {
   movements: StockMovementRow[]
@@ -36,6 +37,7 @@ function historyHref(params: { type: string; days: string; limit?: number }) {
 
 export default function StockHistory({ movements, hasMore, limit, nextLimit, atMax, type, days }: Props) {
   const router = useRouter()
+  const { isAdmin } = useStockAccess()
   const [search, setSearch] = useState('')
   const [filtering, startFiltering] = useTransition()
   const [exporting, startExport] = useTransition()
@@ -84,7 +86,9 @@ export default function StockHistory({ movements, hasMore, limit, nextLimit, atM
 
   return (
     <div className="space-y-4">
-      <div className="bg-white border border-gray-100 shadow-sm rounded-[3px] p-3 grid grid-cols-1 md:grid-cols-[1fr_auto_auto_auto] gap-2">
+      <div className={`bg-white border border-gray-100 shadow-sm rounded-[3px] p-3 grid grid-cols-1 gap-2 ${
+        isAdmin ? 'md:grid-cols-[1fr_auto_auto_auto]' : 'md:grid-cols-[1fr_auto_auto]'
+      }`}>
         <div className="relative">
           <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
@@ -115,10 +119,12 @@ export default function StockHistory({ movements, hasMore, limit, nextLimit, atM
         >
           {HISTORY_RANGES.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
         </select>
-        <button type="button" className={BTN_SECONDARY} onClick={exportCsv} disabled={exporting || movements.length === 0}>
-          {exporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
-          Export
-        </button>
+        {isAdmin && (
+          <button type="button" className={BTN_SECONDARY} onClick={exportCsv} disabled={exporting || movements.length === 0}>
+            {exporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+            Export
+          </button>
+        )}
       </div>
 
       {exportError && <ErrorNote message={exportError} />}

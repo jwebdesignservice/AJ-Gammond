@@ -61,7 +61,8 @@ export default async function DashboardLayout({
           .eq('status', 'pending')
           .then(({ count }) => count ?? 0)
       : Promise.resolve(0),
-    isAdmin ? countLowStock(supabase) : Promise.resolve(0),
+    // Everyone uses the stock counter, so everyone sees the low-stock count.
+    userProfile ? countLowStock(supabase) : Promise.resolve(0),
   ])
 
   return (
