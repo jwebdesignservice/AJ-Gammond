@@ -1,18 +1,27 @@
 'use client'
 
 import { createContext, useContext } from 'react'
+import { STOCK_BASE } from '@/lib/stock'
 
 /**
- * Whether the person using the stock counter is an admin. Operatives see the
- * same screens without costs, values, archive, delete, import or export.
+ * Which view of the stock counter is showing.
+ *
+ * isAdmin is true only in the admin panel's view (/dashboard/admin/stock),
+ * which shows costs, values, archive, delete, import, export and settings.
+ * The staff view (/dashboard/stock) never shows them, even to an admin, so an
+ * admin sees exactly what operatives see there.
+ *
+ * base is where this view's links point, so you stay in the view you opened.
  *
  * This only decides what is shown: the server actions and the database rules
- * enforce the same limits.
+ * enforce who may do what.
  */
-const StockAccessContext = createContext({ isAdmin: false })
+const StockAccessContext = createContext({ isAdmin: false, base: STOCK_BASE })
 
-export function StockAccessProvider({ isAdmin, children }: { isAdmin: boolean; children: React.ReactNode }) {
-  return <StockAccessContext.Provider value={{ isAdmin }}>{children}</StockAccessContext.Provider>
+export function StockAccessProvider({
+  isAdmin, base, children,
+}: { isAdmin: boolean; base: string; children: React.ReactNode }) {
+  return <StockAccessContext.Provider value={{ isAdmin, base }}>{children}</StockAccessContext.Provider>
 }
 
 export function useStockAccess() {

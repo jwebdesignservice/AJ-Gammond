@@ -1,10 +1,11 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  // The stock counter moved out of the admin area when operatives got access.
+  // The stock counter has a staff view (/dashboard/stock) and an admin view
+  // (/dashboard/admin/stock). Settings only exists in the admin view.
   async redirects() {
     return [
-      { source: "/dashboard/admin/stock/:path*", destination: "/dashboard/stock/:path*", permanent: false },
+      { source: "/dashboard/stock/settings", destination: "/dashboard/admin/stock/settings", permanent: false },
     ];
   },
   async headers() {

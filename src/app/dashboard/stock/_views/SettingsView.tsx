@@ -1,12 +1,11 @@
-export const dynamic = 'force-dynamic'
-
-import { requireAdminPage } from '@/lib/admin'
+import { stockPageAccess } from './access'
 import { fetchAllRows, isMissingStockTables } from '@/lib/stock'
 import LookupManager, { LookupEntry } from '../_components/LookupManager'
 import { SetupNotice } from '../_components/ui'
 
-export default async function StockSettingsPage() {
-  const { supabase } = await requireAdminPage()
+/** Categories and locations. Admin view only. */
+export default async function SettingsView() {
+  const { supabase } = await stockPageAccess(true)
 
   const [categories, locations, items] = await Promise.all([
     supabase.from('stock_categories').select('id, name').order('name'),

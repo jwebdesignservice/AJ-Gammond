@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import {
   LayoutDashboard, ClipboardCheck, Wind, ClipboardList, CalendarDays,
-  Inbox, CalendarRange, Boxes, LogOut, Menu, X, HardHat,
+  Inbox, CalendarRange, Boxes, LogOut, Menu, X, HardHat, ShieldCheck,
 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { UserProfile } from '@/lib/types'
@@ -37,6 +37,8 @@ interface NavLink {
 interface NavSection {
   title?: string
   links: NavLink[]
+  /** Admin-only pages: drawn on their own tinted panel so it is obvious. */
+  admin?: boolean
 }
 
 const startsWith = (prefix: string) => (p: string) => p === prefix || p.startsWith(`${prefix}/`)
@@ -83,24 +85,26 @@ function buildSections({
     },
   ]
 
-  const stockLink: NavLink = {
-    href: '/dashboard/stock',
+  const stockLink = (href: string): NavLink => ({
+    href,
     label: 'Stock Counter',
     icon: Boxes,
-    match: startsWith('/dashboard/stock'),
+    match: startsWith(href),
     badge: lowStock,
     badgeTone: 'amber',
-  }
+  })
 
-  // Operatives get the stock counter in their own section; admins have it
-  // under Admin with their other management pages.
-  if (user && user.role !== 'admin') {
-    sections.push({ title: 'Stock', links: [stockLink] })
+  // Everyone uses the stock counter. On the shared side of the menu it opens
+  // the staff view, exactly as operatives see it, for admins too. Admins also
+  // get the admin view (costs, values, admin tools) in the admin panel.
+  if (user) {
+    sections.push({ title: 'Stock', links: [stockLink('/dashboard/stock')] })
   }
 
   if (user?.role === 'admin') {
     sections.push({
-      title: 'Admin',
+      title: 'Admin panel',
+      admin: true,
       links: [
         {
           href: '/dashboard/admin',
@@ -121,7 +125,7 @@ function buildSections({
           badge: pendingHolidayRequests,
           badgeTone: 'amber',
         },
-        stockLink,
+        stockLink('/dashboard/admin/stock'),
       ],
     })
   }
@@ -157,9 +161,21 @@ function NavContent({
   return (
     <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5" aria-label="Main">
       {sections.map((section, i) => (
-        <div key={section.title ?? i}>
+        <div
+          key={section.title ?? i}
+          className={
+            section.admin
+              ? '-mx-1 px-1 pt-2.5 pb-1 rounded-[3px] bg-amber-400/[0.12] ring-1 ring-inset ring-amber-400/35'
+              : undefined
+          }
+        >
           {section.title && (
-            <p className="px-3 pb-1.5 text-[10px] font-bold uppercase tracking-widest text-white/40">
+            <p
+              className={`flex items-center gap-1.5 px-3 pb-1.5 text-[10px] font-bold uppercase tracking-widest ${
+                section.admin ? 'text-amber-300' : 'text-white/40'
+              }`}
+            >
+              {section.admin && <ShieldCheck className="w-3 h-3" aria-hidden />}
               {section.title}
             </p>
           )}

@@ -76,7 +76,7 @@ function RowMenu({
   item: StockItem
   onAction: (action: RowAction) => void
 }) {
-  const { isAdmin } = useStockAccess()
+  const { isAdmin, base } = useStockAccess()
   const [pos, setPos] = useState<{ top: number; right: number } | null>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
 
@@ -135,7 +135,7 @@ function RowMenu({
             style={{ top: pos.top, right: pos.right }}
           >
             <Link
-              href={`/dashboard/stock/${item.id}`}
+              href={`${base}/${item.id}`}
               className="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50"
               role="menuitem"
             >
@@ -165,7 +165,7 @@ function RowMenu({
 
 export default function StockItems({ items, categories, locations }: Props) {
   const router = useRouter()
-  const { isAdmin } = useStockAccess()
+  const { isAdmin, base } = useStockAccess()
   const [dialog, setDialog] = useState<Dialog>(null)
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState('all')
@@ -411,7 +411,7 @@ export default function StockItems({ items, categories, locations }: Props) {
                     <tr key={item.id} className={`hover:bg-gray-50/70 transition-colors ${item.archived ? 'opacity-60' : ''}`}>
                       <td className="px-4 py-3.5 align-middle">
                         <Link
-                          href={`/dashboard/stock/${item.id}`}
+                          href={`${base}/${item.id}`}
                           className="font-semibold text-gray-900 hover:text-[#1B4332] hover:underline"
                         >
                           {item.name}
@@ -490,7 +490,7 @@ export default function StockItems({ items, categories, locations }: Props) {
               return (
                 <div key={item.id} className={`bg-white border border-gray-100 shadow-sm rounded-[3px] p-4 ${item.archived ? 'opacity-60' : ''}`}>
                   <div className="flex items-start justify-between gap-3">
-                    <Link href={`/dashboard/stock/${item.id}`} className="min-w-0">
+                    <Link href={`${base}/${item.id}`} className="min-w-0">
                       <p className="font-semibold text-gray-900 leading-snug">{item.name}</p>
                       {item.sku && <p className="text-xs text-gray-500">{item.sku}</p>}
                     </Link>

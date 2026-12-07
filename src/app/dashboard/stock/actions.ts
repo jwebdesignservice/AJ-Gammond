@@ -132,7 +132,12 @@ export interface ItemInput {
   locationId: string | null
   newLocation?: string
   minQuantity: string
-  unitCost: string
+  /**
+   * Sent only from the admin view, where the cost field is shown. Left out,
+   * the item's cost is not touched, so editing in the staff view (where an
+   * admin sees what operatives see) never clears a cost.
+   */
+  unitCost?: string
   supplier: string
   notes: string
   /** Create only. Quantity changes after that go through stock movements. */
@@ -153,8 +158,10 @@ export async function saveStockItem(input: ItemInput): Promise<Result & { id?: s
 
   const min = parseAmount(input.minQuantity, 'Reorder level')
   if (min.error) return { error: min.error }
-  // Only admins see or set the unit cost; an operative's edit leaves it alone.
-  const cost = isAdmin ? parseAmount(input.unitCost, 'Unit cost') : { value: null }
+  // Only admins set the unit cost, and only from a form that showed it.
+  // Anything else leaves the cost as it is.
+  const setsCost = isAdmin && input.unitCost !== undefined
+  const cost = setsCost ? parseAmount(input.unitCost, 'Unit cost') : { value: null }
   if ('error' in cost && cost.error) return { error: cost.error }
 
   const category = clean(input.newCategory)
@@ -183,7 +190,7 @@ export async function saveStockItem(input: ItemInput): Promise<Result & { id?: s
   if (input.id) {
     const { error } = await supabase.from('stock_items').update(fields).eq('id', input.id)
     if (error) return { error: friendly(error) }
-    if (isAdmin) {
+    if (setsCost) {
       const costError = await saveUnitCost(supabase, input.id, cost.value)
       if (costError) return { error: friendly(costError) }
     }
@@ -205,7 +212,7 @@ export async function saveStockItem(input: ItemInput): Promise<Result & { id?: s
   if (error) return { error: friendly(error) }
 
   const warnings: string[] = []
-  if (isAdmin && cost.value !== null) {
+  if (setsCost && cost.value !== null) {
     const costError = await saveUnitCost(supabase, created.id, cost.value)
     if (costError) warnings.push(`its unit cost (${costError.message})`)
   }

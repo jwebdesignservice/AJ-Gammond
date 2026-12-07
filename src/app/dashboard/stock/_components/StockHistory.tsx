@@ -12,8 +12,6 @@ import MovementList from './MovementList'
 import { BTN_SECONDARY, ErrorNote, FIELD } from './ui'
 import { useStockAccess } from './StockAccess'
 
-const BASE = '/dashboard/stock/history'
-
 interface Props {
   movements: StockMovementRow[]
   hasMore: boolean
@@ -26,18 +24,19 @@ interface Props {
   days: string
 }
 
-function historyHref(params: { type: string; days: string; limit?: number }) {
+function historyHref(base: string, params: { type: string; days: string; limit?: number }) {
+  const page = `${base}/history`
   const q = new URLSearchParams()
   if (params.type) q.set('type', params.type)
   if (params.days) q.set('days', params.days)
   if (params.limit) q.set('limit', String(params.limit))
   const s = q.toString()
-  return s ? `${BASE}?${s}` : BASE
+  return s ? `${page}?${s}` : page
 }
 
 export default function StockHistory({ movements, hasMore, limit, nextLimit, atMax, type, days }: Props) {
   const router = useRouter()
-  const { isAdmin } = useStockAccess()
+  const { isAdmin, base } = useStockAccess()
   const [search, setSearch] = useState('')
   const [filtering, startFiltering] = useTransition()
   const [exporting, startExport] = useTransition()
@@ -49,7 +48,7 @@ export default function StockHistory({ movements, hasMore, limit, nextLimit, atM
     setExportNote('')
     setExportError('')
     startFiltering(() => {
-      router.push(historyHref({ type, days, ...next }), { scroll: false })
+      router.push(historyHref(base, { type, days, ...next }), { scroll: false })
     })
   }
 
@@ -144,7 +143,7 @@ export default function StockHistory({ movements, hasMore, limit, nextLimit, atM
 
       {hasMore && !atMax && (
         <div className="text-center">
-          <Link href={historyHref({ type, days, limit: nextLimit })} scroll={false} className={BTN_SECONDARY}>
+          <Link href={historyHref(base, { type, days, limit: nextLimit })} scroll={false} className={BTN_SECONDARY}>
             Load older movements
           </Link>
         </div>

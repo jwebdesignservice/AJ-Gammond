@@ -33,7 +33,7 @@ const date = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: '
 
 export default function ItemDetail({ item, categories, locations, movements, last30 }: Props) {
   const router = useRouter()
-  const { isAdmin } = useStockAccess()
+  const { isAdmin, base } = useStockAccess()
   const [dialog, setDialog] = useState<Dialog>(null)
   const [error, setError] = useState('')
   const [pending, startTransition] = useTransition()
@@ -78,7 +78,7 @@ export default function ItemDetail({ item, categories, locations, movements, las
 
   return (
     <div className="space-y-5">
-      <Link href="/dashboard/stock" className="inline-flex items-center gap-1.5 text-sm font-semibold text-gray-500 hover:text-gray-900">
+      <Link href={base} className="inline-flex items-center gap-1.5 text-sm font-semibold text-gray-500 hover:text-gray-900">
         <ArrowLeft className="w-4 h-4" />
         All items
       </Link>
@@ -205,7 +205,7 @@ export default function ItemDetail({ item, categories, locations, movements, las
         <MovementModal item={item} initialKind={dialog.type} onClose={() => setDialog(null)} />
       )}
       {dialog?.kind === 'delete' && (
-        <DeleteItemModal item={item} onClose={() => setDialog(null)} redirectTo="/dashboard/stock" />
+        <DeleteItemModal item={item} onClose={() => setDialog(null)} redirectTo={base} />
       )}
     </div>
   )
