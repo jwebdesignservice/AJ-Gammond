@@ -82,7 +82,7 @@ export default function NewChecklistPage() {
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) throw new Error('Not authenticated')
 
-      // Ensure profile exists — runs as SECURITY DEFINER to bypass RLS
+      // Ensure profile exists (runs as the signed-in user; RLS lets them insert their own)
       const { error: profileError } = await supabase.rpc('ensure_profile', {
         p_id: user.id,
         p_email: user.email ?? '',
