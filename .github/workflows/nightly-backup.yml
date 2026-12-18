@@ -69,9 +69,14 @@ jobs:
           SQL
           echo "Database reached."
 
+      # Pinned on purpose. "latest" makes the action ask the GitHub API for
+      # the newest release, which failed on 2026-12-18 with "rate limit
+      # exceeded", and it would also pick up untested releases. 3.6.0 made
+      # every good backup from 2026-12-10 to 2026-12-17. To upgrade, change
+      # this, run the workflow by hand and check the backup before merging.
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 3.6.0
 
       - name: Dump roles, schema and data
         run: |
